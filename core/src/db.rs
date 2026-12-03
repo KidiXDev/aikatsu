@@ -144,6 +144,16 @@ fn init(c: &Connection) -> rusqlite::Result<()> {
             total_episodes INTEGER NOT NULL DEFAULT 0,
             updated        INTEGER NOT NULL
         );
+        -- What each watched show's source listed at its last check (releases.rs). This device's own.
+        CREATE TABLE IF NOT EXISTS source_releases (
+            series_key   TEXT    PRIMARY KEY NOT NULL,
+            source       TEXT    NOT NULL,
+            series_url   TEXT    NOT NULL,
+            latest       INTEGER NOT NULL,
+            aired        INTEGER NOT NULL,
+            checked      INTEGER NOT NULL,
+            behind_since INTEGER NOT NULL
+        );
         -- Unsent changes. REPLACE gives a changed row a new id, above any already sent.
         CREATE TABLE IF NOT EXISTS sync_dirty (
             id   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -251,7 +261,38 @@ pub fn cache_size() -> Result<i64> {
     Ok(database().lock().unwrap().query_row("SELECT COALESCE(SUM(LENGTH(value)), 0) FROM cache", [], |r| r.get(0))?)
 }
 
-fn now() -> i64 {
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SourceState {
+    pub source: String,
+    pub series_url: String,
+    /// The newest episode number the source listed.
+    pub latest: i64,
+    /// AniList's latest aired episode when the source last caught up.
+    pub aired: i64,
+    pub checked: i64,
+    /// When AniList got ahead of the source, or 0.
+    pub behind_since: i64,
+}
+
+pub fn source_state(series_key: &str) -> Result<Option<SourceState>> {
+    let c = database().lock().unwrap();
+    Ok(c.query_row(
+        "SELECT source, series_url, latest, aired, checked, behind_since FROM source_releases WHERE series_key = ?1",
+        [series_key],
+        |r| Ok(SourceState { source: r.get(0)?, series_url: r.get(1)?, latest: r.get(2)?, aired: r.get(3)?, checked: r.get(4)?, behind_since: r.get(5)? }),
+    )
+    .optional()?)
+}
+
+pub fn set_source_state(series_key: &str, s: &SourceState) -> Result<()> {
+    database().lock().unwrap().execute(
+        "INSERT OR REPLACE INTO source_releases (series_key, source, series_url, latest, aired, checked, behind_since) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        rusqlite::params![series_key, s.source, s.series_url, s.latest, s.aired, s.checked, s.behind_since],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
