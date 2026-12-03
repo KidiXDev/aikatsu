@@ -1675,6 +1675,16 @@ Item {
                             onToggled: root.set("airingAlerts", checked)
                         }
                     }
+
+                    SettingRow {
+                        label: "Sub release alerts"
+                        hint: "While Aikatsu is running."
+
+                        StyledSwitch {
+                            checked: root.s.releaseAlerts === "true"
+                            onToggled: root.set("releaseAlerts", checked)
+                        }
+                    }
                 }
             }
         }

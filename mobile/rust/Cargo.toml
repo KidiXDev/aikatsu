@@ -12,6 +12,7 @@ crate-type = ["cdylib", "staticlib"]
 aikatsu-core = { path = "../../core" }
 anyhow = "1"
 flutter_rust_bridge = "=2.13.0"
+jni = "0.22"
 serde_json = "1"
 tracing = "0.1"
 

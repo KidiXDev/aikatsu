@@ -4,38 +4,22 @@
 
 use crate::frb_generated::StreamSink;
 use flutter_rust_bridge::frb;
-use std::path::PathBuf;
-use std::sync::{Mutex, Once, OnceLock};
 
 pub struct Event {
     pub kind: String,
     pub json: String,
 }
 
-static EVENTS: Mutex<Option<StreamSink<Event>>> = Mutex::new(None);
-static INIT: Once = Once::new();
-static LOG: OnceLock<Result<aikatsu_core::WorkerGuard, String>> = OnceLock::new();
-
 /// `data_dir`: app-private storage (history, logs, Anime4K shaders);
 /// `videos_dir`: the default download folder. A Flutter hot restart calls
 /// this again with a fresh stream; the core itself starts once.
 pub fn init(data_dir: String, videos_dir: String, events: StreamSink<Event>) {
-    *EVENTS.lock().unwrap() = Some(events);
-    INIT.call_once(|| {
-        let data = PathBuf::from(data_dir);
-        let dirs = aikatsu_core::Dirs { config: data.clone(), data, videos: PathBuf::from(videos_dir) };
-        let guard = aikatsu_core::init(dirs, false, |kind, value| {
-            if let Some(sink) = EVENTS.lock().unwrap().as_ref() {
-                let _ = sink.add(Event { kind: kind.to_owned(), json: value.to_string() });
-            }
-        }).map_err(|e| format!("{e:#}"));
-        let _ = LOG.set(guard);
-    });
-    let (kind, json) = match LOG.get().expect("initialization finished") {
+    *crate::EVENTS.lock().unwrap() = Some(events);
+    let (kind, json) = match crate::start_core(data_dir, videos_dir) {
         Ok(_) => ("ready", "null".to_owned()),
         Err(e) => ("startupError", serde_json::to_string(e).unwrap()),
     };
-    if let Some(sink) = EVENTS.lock().unwrap().as_ref() {
+    if let Some(sink) = crate::EVENTS.lock().unwrap().as_ref() {
         let _ = sink.add(Event { kind: kind.into(), json });
     }
 }

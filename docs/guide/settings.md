@@ -30,13 +30,13 @@ On desktop, find Theme in **General** and the playback settings in **Watch**. Wa
 
 **Plugins** opens your repo and source list. Turn sources on or off there to decide which sites Search uses. On desktop, the **Sources** section lists your sources. Click one to turn it on or off, or choose **Manage** for the full list.
 
-**Check for plugin updates on startup** is on by default. It shows how many updates are available and waits for you to download them. Turn it off to check manually. On desktop, choose **Check now** in **Sources**.
+**Check for plugin updates on startup** is on by default. It shows how many updates are available, with each source's changelog when its repo gives one, and waits for you to download them. Turn it off to check manually. On desktop, choose **Check now** in **Sources**.
 
 See [managing plugins](../plugins/managing-plugins.md) for adding repos, trust prompts, and manual downloads.
 
 ## App updates
 
-**Check for Aikatsu updates on startup** is on by default. When a newer release is out, Aikatsu shows its version and asks before downloading anything. **What's new** opens the release notes. To check by hand, use **Check for updates** in **General** on desktop, or **Check now** under **Updates** on Android.
+**Check for Aikatsu updates on startup** is on by default. When a newer release is out, Aikatsu shows its version and release notes, and asks before downloading anything. To check by hand, use **Check for updates** in **General** on desktop, or **Check now** under **Updates** on Android.
 
 **Update** downloads the new version, verifies the download, and installs it:
 

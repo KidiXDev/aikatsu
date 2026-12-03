@@ -100,11 +100,20 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-        // Watch-together links: the one that opened the app (once), then any opened while it runs.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "io.github.kidixdev.aikatsu/releases")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "schedule" -> ReleaseWorker.schedule(this, call.argument<String>("data")!!, call.argument<String>("videos")!!)
+                    "cancel" -> ReleaseWorker.cancel(this)
+                    else -> return@setMethodCallHandler result.notImplemented()
+                }
+                result.success(null)
+            }
+        // Watch-together and release alert links: the one that opened the app (once), then any opened while it runs.
         links = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "io.github.kidixdev.aikatsu/link").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "initial" -> result.success(partyLink(intent).also { intent.data = null })
+                    "initial" -> result.success(appLink(intent).also { intent.data = null })
                     "share" -> {
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))
                         startActivity(Intent.createChooser(send, null))
@@ -197,12 +206,12 @@ class MainActivity : FlutterActivity() {
         pip?.invokeMethod("changed", isInPictureInPictureMode)
     }
 
-    private fun partyLink(intent: Intent?): String? =
-        intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.takeIf { it.startsWith("aikatsu://party") }
+    private fun appLink(intent: Intent?): String? =
+        intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.takeIf { it.startsWith("aikatsu://party") || it.startsWith("aikatsu://series") }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        partyLink(intent)?.let {
+        appLink(intent)?.let {
             links?.invokeMethod("open", it)
             return
         }

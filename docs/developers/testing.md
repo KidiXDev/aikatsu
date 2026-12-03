@@ -2,9 +2,11 @@
 
 Test parsers with saved HTML or JSON. This lets you reproduce parsing errors without depending on the site. Keep network requests in the four entry points and pass fixtures directly to parser helpers.
 
-## Build the CLI
+## Get the CLI
 
-Complete [the CLI prerequisites](./first-plugin.md#before-you-start) first. You don't need to build either app interface to run these checks.
+Each [Aikatsu release](https://github.com/KidiXDev/aikatsu/releases/latest) includes a prebuilt `aikatsu-plugin` for Linux (x86-64), Windows (x64) and macOS (Apple Silicon). Extract the `aikatsu-plugin-…` archive for your system and put the binary on PATH.
+
+To build it instead, complete [the CLI prerequisites](./first-plugin.md#before-you-start) first. You don't need to build either app interface to run these checks.
 
 From the Aikatsu checkout:
 

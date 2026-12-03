@@ -4,7 +4,7 @@
 use crate::plugins::{self, Plugin};
 use crate::push;
 use crate::sources;
-use crate::{anime4k, db, download, local, meta, party, proxy, sync, tracker, update};
+use crate::{anime4k, db, download, local, meta, party, proxy, releases, sync, tracker, update};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
@@ -42,6 +42,7 @@ pub const SETTING_DEFAULTS: &[(&str, &str)] = &[
     ("volume", "100"),
     ("subtitleScale", "1"),
     ("airingAlerts", "true"),
+    (releases::SETTING, "true"),
     ("closeAction", "quit"),
     (crate::lan::SETTING, "false"),
     ("onboarded", "false"),
@@ -55,6 +56,21 @@ pub fn setting(key: &str) -> String {
 pub fn enabled_sources() -> Vec<std::sync::Arc<Plugin>> {
     let disabled = setting("disabledSources");
     plugins::installed().into_iter().filter(|p| !disabled.split(',').any(|d| d.trim() == p.id)).collect()
+}
+
+/// Watching and planned shows with their airings over the next two weeks.
+pub(crate) async fn airing_soon() -> Result<(Vec<db::WatchEntry>, Vec<meta::Upcoming>)> {
+    let shows: Vec<db::WatchEntry> =
+        db::watchlist()?.into_iter().filter(|w| w.anilist_id > 0 && matches!(w.status.as_str(), "watching" | "planning")).collect();
+    let mut ids: Vec<i64> = shows.iter().map(|w| w.anilist_id).collect();
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok((shows, Vec::new()));
+    }
+    let key = format!("airing:{}", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","));
+    let airing = db::cached(&key, std::time::Duration::from_secs(6 * 3600), false, meta::upcoming(&ids)).await?;
+    Ok((shows, airing))
 }
 
 pub async fn call(method: &str, args: Value) -> Result<Value> {
@@ -154,16 +170,7 @@ pub async fn call(method: &str, args: Value) -> Result<Value> {
         "trackerLogin" => tracker::login(s(&args, "service")).await,
         // Watching and planned shows' next two weeks, for Android's notifications.
         "upcomingEpisodes" => {
-            let shows: Vec<db::WatchEntry> =
-                db::watchlist()?.into_iter().filter(|w| w.anilist_id > 0 && matches!(w.status.as_str(), "watching" | "planning")).collect();
-            let mut ids: Vec<i64> = shows.iter().map(|w| w.anilist_id).collect();
-            ids.sort();
-            ids.dedup();
-            if ids.is_empty() {
-                return Ok(json!([]));
-            }
-            let key = format!("airing:{}", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","));
-            let airing = db::cached(&key, std::time::Duration::from_secs(6 * 3600), false, meta::upcoming(&ids)).await?;
+            let (shows, airing) = airing_soon().await?;
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs() as i64;
             let episodes = airing.iter().filter(|a| a.airing_at > now).filter_map(|a| {
                 let w = shows.iter().find(|w| w.anilist_id == a.anilist_id)?;
@@ -171,6 +178,7 @@ pub async fn call(method: &str, args: Value) -> Result<Value> {
             });
             Ok(json!(episodes.collect::<Vec<_>>()))
         }
+        "checkReleases" => Ok(json!(releases::check().await?)),
         "syncNow" => Ok(sync::sync().await),
         "syncChangePassword" => {
             sync::change_password(s(&args, "current"), s(&args, "password")).await?;

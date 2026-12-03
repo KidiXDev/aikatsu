@@ -311,6 +311,14 @@ String formatTime(num seconds) {
   return '${h > 0 ? '$h:' : ''}$mm:${'$s'.padLeft(2, '0')}';
 }
 
+/// Release notes without Markdown syntax: headings and bold unmarked, list items as bullets.
+String plainNotes(String markdown) => markdown
+    .replaceAll(RegExp(r'^#+\s*', multiLine: true), '')
+    .replaceAllMapped(RegExp(r'^(\s*)[-*]\s+', multiLine: true), (m) => '${m[1]}• ')
+    .replaceAll(RegExp(r'\*\*|__|`'), '')
+    .replaceAllMapped(RegExp(r'\[([^\]]*)\]\([^)]*\)'), (m) => m[1]!)
+    .trim();
+
 /// When a scheduled episode airs, relative to [now]: "45m ago", "3h ago",
 /// "21:30" later today, "Tomorrow 08:00".
 String airingLabel(int airingAt, DateTime now) {

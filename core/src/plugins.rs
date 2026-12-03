@@ -43,6 +43,9 @@ pub struct Entry {
     pub file: String,
     #[serde(default)]
     pub sha256: String,
+    /// What this version changed, shown with its update.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub changelog: String,
 }
 
 fn first_api() -> i64 {
@@ -263,8 +266,13 @@ pub fn repos() -> Value {
                         i.plugins.iter().map(|e| {
                             let key = format!("{}/{}", i.id, e.key);
                             let update = available.get(&url).and_then(|i| i.plugins.iter().find(|latest| latest.key == e.key))
-                                .is_some_and(|latest| latest.api <= API_VERSION && (latest != e || !script_current(&url, latest)));
-                            json!({ "loaded": loaded.contains(&key), "key": key, "name": e.name, "version": e.version, "compatible": e.api <= API_VERSION, "updateAvailable": update })
+                                .filter(|latest| latest.api <= API_VERSION && (*latest != e || !script_current(&url, latest)));
+                            json!({
+                                "loaded": loaded.contains(&key), "key": key, "name": e.name, "version": e.version, "compatible": e.api <= API_VERSION,
+                                "updateAvailable": update.is_some(),
+                                "newVersion": update.map(|u| u.version),
+                                "changelog": update.map(|u| u.changelog.as_str()),
+                            })
                         })
                     })
                     .collect();
@@ -813,7 +821,7 @@ mod tests {
         let v1 = r#"fn search(q) {cache_set("old", "old", 3600); []} fn episodes(u) {[]} fn heights(u) {[]} fn stream(u, q) {#{}}"#;
         let publish = |script: &str, sha: &str| {
             std::fs::write(dir.join("sources/a.rhai"), script).unwrap();
-            let index = json!({ "id": "test-repo", "name": "Test", "plugins": [{ "key": "a", "name": "A", "file": "sources/a.rhai", "sha256": sha }] });
+            let index = json!({ "id": "test-repo", "name": "Test", "plugins": [{ "key": "a", "name": "A", "file": "sources/a.rhai", "sha256": sha, "changelog": "Fixes" }] });
             std::fs::write(dir.join("index.json"), index.to_string()).unwrap();
         };
         publish(v1, &sha256_hex(v1.as_bytes()));
@@ -847,6 +855,7 @@ mod tests {
             let installed_index = std::fs::read(repo_dir(&url).join("index.json")).unwrap();
             let checked = crate::api::call("checkPluginUpdates", json!({})).await.unwrap();
             assert_eq!(checked[0]["updates"], 1);
+            assert_eq!(checked[0]["plugins"][0]["changelog"], "Fixes");
             assert_eq!(std::fs::read_to_string(script_path(&url, "a")).unwrap(), v1, "checking must not download scripts");
             assert_eq!(std::fs::read(repo_dir(&url).join("index.json")).unwrap(), installed_index, "checking must not replace installed metadata");
             crate::sources::search("test-repo/a", "query").await.unwrap();
@@ -918,7 +927,7 @@ mod tests {
 
     #[test]
     fn index_validation() {
-        let entry = |key: &str| Entry { key: key.into(), name: "N".into(), version: 1, api: 1, file: "a.rhai".into(), sha256: "a".repeat(64) };
+        let entry = |key: &str| Entry { key: key.into(), name: "N".into(), version: 1, api: 1, file: "a.rhai".into(), sha256: "a".repeat(64), changelog: String::new() };
         let ok = Index { id: "kyoko".into(), name: "Kyoko".into(), plugins: vec![entry("otakudesu"), entry("samehadaku")] };
         assert!(validate(&ok).is_ok());
         assert!(validate(&Index { id: "Kyoko/x".into(), ..ok.clone() }).is_err());

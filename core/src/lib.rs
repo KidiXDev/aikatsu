@@ -18,6 +18,7 @@ mod party;
 pub mod plugin_cli;
 mod plugins;
 mod proxy;
+mod releases;
 mod sources;
 mod sync;
 mod tracker;

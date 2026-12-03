@@ -19,6 +19,7 @@ ApplicationWindow {
     property rect pipGeometry
     property string closeAction: Api.setting("closeAction")
     property bool airingAlerts: Api.setting("airingAlerts") === "true"
+    property bool releaseAlerts: Api.setting("releaseAlerts") === "true"
     property var upcoming: [] // upcomingEpisodes: watching and planned shows' next airings
     property real alertedUntil: Date.now() / 1000 // airings up to here have been announced
     property string alertKey // the show the last alert was about, for its click
@@ -59,12 +60,24 @@ ApplicationWindow {
         alertedUntil = now;
         if (!due.length)
             return;
-        alertKey = due.length === 1 ? due[0].key : "";
-        const title = due.length === 1 ? due[0].title : `${due.length} new episodes`;
+        announce(due, e => `Episode ${e.episode} is out`);
+    }
+
+    // episodes: [{ key, title, episode }]; what(e): its line, such as "Episode 8 is out".
+    function announce(episodes: var, what: var): void {
+        alertKey = episodes.length === 1 ? episodes[0].key : "";
+        const title = episodes.length === 1 ? episodes[0].title : `${episodes.length} new episodes`;
         if (tray.available && tray.supportsMessages)
-            tray.showMessage(title, due.length === 1 ? `Episode ${due[0].episode} is out` : due.map(e => `${e.title} · Episode ${e.episode}`).join("\n"));
+            tray.showMessage(title, episodes.length === 1 ? what(episodes[0]) : episodes.map(e => `${e.title} · ${what(e)}`).join("\n"));
         else
-            toast(due.length === 1 ? `${title} · Episode ${due[0].episode} is out` : title);
+            toast(episodes.length === 1 ? `${title} · ${what(episodes[0])}` : title);
+    }
+
+    function checkReleases(): void {
+        Api.call("checkReleases", {}, found => {
+            if (found.length)
+                announce(found, e => `Episode ${e.episode} is on ${e.source}`);
+        }, () => {});
     }
 
     function openAlert(): void {
@@ -93,6 +106,15 @@ ApplicationWindow {
         repeat: true
         running: win.airingAlerts
         onTriggered: win.refreshUpcoming()
+    }
+
+    // The core decides which shows are due, so most ticks make no requests.
+    Timer {
+        interval: 10 * 60 * 1000
+        repeat: true
+        triggeredOnStart: true
+        running: win.releaseAlerts
+        onTriggered: win.checkReleases()
     }
 
     function openAnime(anime: var, autoplayEpisode: int): void {
@@ -257,6 +279,8 @@ ApplicationWindow {
             const count = repos.reduce((n, r) => n + (r.updates || 0), 0);
             if (count > 0) {
                 pluginUpdatesDialog.count = count;
+                pluginUpdatesDialog.notes = repos.reduce((lines, r) => lines.concat(r.plugins.filter(p => p.updateAvailable)
+                    .map(p => `- **${p.name}** v${p.newVersion}` + (p.changelog ? `: ${p.changelog}` : ""))), []).join("\n");
                 pluginUpdatesDialog.open();
             }
         });
@@ -302,6 +326,9 @@ ApplicationWindow {
         text: busy ? `Downloading… ${Math.round(progress * 100)}%` : `You have ${release.current}. ` + (release.installable ? "Aikatsu closes to install it, then opens again." : "Download it from the release page.")
         closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
+        Changelog {
+            text: appUpdateDialog.busy ? "" : appUpdateDialog.release.notes || ""
+        }
         LinearProgress {
             Layout.fillWidth: true
             visible: appUpdateDialog.busy
@@ -310,6 +337,7 @@ ApplicationWindow {
 
         actions: [
             TextButton {
+                visible: !appUpdateDialog.release.notes
                 type: TextButton.Text
                 text: "What's new"
                 onClicked: Qt.openUrlExternally(appUpdateDialog.release.page)
@@ -348,9 +376,14 @@ ApplicationWindow {
         objectName: "pluginUpdatesDialog"
 
         property int count: 0
+        property string notes
         icon: "download"
         title: `${count} plugin update${count === 1 ? "" : "s"} available`
         text: "Open Plugins to review and download updates."
+
+        Changelog {
+            text: pluginUpdatesDialog.notes
+        }
         actions: [
             TextButton {
                 type: TextButton.Text
@@ -428,6 +461,8 @@ ApplicationWindow {
                 win.closeAction = value;
             if (key === "airingAlerts")
                 win.airingAlerts = value === "true";
+            if (key === "releaseAlerts")
+                win.releaseAlerts = value === "true";
             if (key === "shareLibrary")
                 win.lan = Api.get("lanStatus");
         }
@@ -675,7 +710,7 @@ ApplicationWindow {
         id: tray
 
         // Also for episode alerts, which show as its messages.
-        visible: win.closeAction === "tray" || win.airingAlerts
+        visible: win.closeAction === "tray" || win.airingAlerts || win.releaseAlerts
         icon.source: "qrc:/icon.svg"
         tooltip: win.lan.state === "on" ? "Aikatsu · Sharing your folders" : "Aikatsu"
         onActivated: reason => {
