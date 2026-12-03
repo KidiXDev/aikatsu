@@ -111,8 +111,10 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   int _tab = 0;
+  double _enterFrom = 0; // -1 from the left, 1 from the right
+  late final _enter = AnimationController(vsync: this, duration: const Duration(milliseconds: 280), value: 1);
   final _searchKey = GlobalKey<SearchPageState>();
   final _lifecycle = AppLifecycleListener(onResume: () => Api.call('syncNow').ignore());
 
@@ -140,12 +142,17 @@ class _ShellState extends State<Shell> {
     PartyLinks.opened.removeListener(_openLink);
     Api.party.removeListener(_partyChanged);
     _lifecycle.dispose();
+    _enter.dispose();
     super.dispose();
   }
 
   void _go(int tab) {
     dismissKeyboard();
     if (tab == 0 || tab == 2) Api.historyRevision.value++;
+    if (tab != _tab && !MediaQuery.disableAnimationsOf(context)) {
+      _enterFrom = tab > _tab ? 1 : -1;
+      _enter.forward(from: 0);
+    }
     setState(() => _tab = tab);
   }
 
@@ -203,20 +210,27 @@ class _ShellState extends State<Shell> {
           extendBody: true,
           body: SafeArea(
             bottom: false,
-            child: IndexedStack(
-              index: _tab,
-              children: [
-                HomePage(
-                  onSearch: (q) {
-                    _go(1);
-                    if (q.isNotEmpty) _searchKey.currentState?.search(q);
-                  },
-                ),
-                SearchPage(key: _searchKey),
-                const LibraryPage(),
-                const DownloadsPage(),
-                const SettingsPage(),
-              ],
+            child: AnimatedBuilder(
+              animation: _enter,
+              builder: (context, child) {
+                final t = Curves.easeOutCubic.transform(_enter.value);
+                return Opacity(opacity: t, child: Transform.translate(offset: Offset(_enterFrom * 24 * (1 - t), 0), child: child));
+              },
+              child: IndexedStack(
+                index: _tab,
+                children: [
+                  HomePage(
+                    onSearch: (q) {
+                      _go(1);
+                      if (q.isNotEmpty) _searchKey.currentState?.search(q);
+                    },
+                  ),
+                  SearchPage(key: _searchKey),
+                  const LibraryPage(),
+                  const DownloadsPage(),
+                  const SettingsPage(),
+                ],
+              ),
             ),
           ),
           bottomNavigationBar: _WarmCapsuleNavBar(selectedIndex: _tab, onSelected: _go),
