@@ -21,7 +21,7 @@
     <string>@VERSION@</string>
     <!-- The Homebrew libraries bundled with it are built for the macOS of the runner that packages it (release.yml). -->
     <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
+    <string>15.0</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.entertainment</string>
     <key>NSHighResolutionCapable</key>
