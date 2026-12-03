@@ -589,11 +589,16 @@ class _SettingsPageState extends State<SettingsPage> {
     final c = t.colorScheme;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 110), // clearance for bottom nav
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 110), // clearance for bottom nav
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 12),
-          child: Text('Settings', style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+          padding: const EdgeInsets.only(bottom: 20),
+          child: StateBand(
+            icon: Icons.tune_rounded,
+            title: 'Settings',
+            active: _signedIn,
+            subtitle: 'Playback, sources, appearance & sync',
+          ),
         ),
 
         _SettingsGroup(
@@ -861,25 +866,45 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
 
         // Brand & Version Footer
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 24),
-          child: Column(
+        Container(
+          margin: const EdgeInsets.only(top: 4, bottom: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+          decoration: BoxDecoration(
+            color: context.aikatsu.bandColor,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.fromBorderSide(context.aikatsu.bandBorder),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
             children: [
-              SakuraBlossom(size: 32, petalColor: c.primary, centerColor: c.secondary),
-              const SizedBox(height: 10),
-              Text(
-                'Aikatsu ${Api.get('version')}',
-                style: const TextStyle(fontFamily: 'GoogleSansFlex', fontWeight: FontWeight.w700, fontSize: 14),
-              ),
-              const SizedBox(height: 4),
-              Text('GPL-3.0 License  ·  (ﾉ´ヮ`)ﾉ*: ･ﾟ', style: t.textTheme.bodySmall?.copyWith(color: c.outline)),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: () => const MethodChannel(
-                  'io.github.kidixdev.aikatsu/update',
-                ).invokeMethod('open', {'url': 'https://github.com/KidiXDev/aikatsu'}).ignore(),
-                icon: const GithubMark(size: 18),
-                label: const Text('GitHub'),
+              const Positioned.fill(child: SakuraBackdrop(blossomSize: 104)),
+              Center(
+                child: Column(
+                  children: [
+                    ScallopBadge(
+                      size: 52,
+                      lobes: 8,
+                      color: c.primaryContainer,
+                      borderColor: c.primary.withValues(alpha: 0.35),
+                      child: SakuraBlossom(size: 28, petalColor: c.primary, centerColor: c.tertiary),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Aikatsu ${Api.get('version')}',
+                      style: const TextStyle(fontFamily: 'GoogleSansFlex', fontWeight: FontWeight.w700, fontSize: 15),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('GPL-3.0 License  ·  (ﾉ´ヮ`)ﾉ*: ･ﾟ', style: t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      onPressed: () => const MethodChannel(
+                        'io.github.kidixdev.aikatsu/update',
+                      ).invokeMethod('open', {'url': 'https://github.com/KidiXDev/aikatsu'}).ignore(),
+                      icon: const GithubMark(size: 18),
+                      label: const Text('GitHub'),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -1051,102 +1076,105 @@ class _PluginsPageState extends State<_PluginsPage> {
     final c = t.colorScheme;
     const bold = TextStyle(fontWeight: FontWeight.w600);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Plugins'),
-        actions: [
-          if (_updates > 0)
-            IconButton(
-              tooltip: 'Download $_updates plugin update${_updates == 1 ? '' : 's'}',
-              onPressed: _syncing ? null : () => _checkUpdates(download: true),
-              icon: const Icon(Icons.download_rounded),
-            ),
-          IconButton(
-            tooltip: 'Check for updates',
-            onPressed: _syncing ? null : () => _checkUpdates(),
-            icon: _syncing
-                ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.refresh_rounded),
-          ),
-          if (_updates > 0 && MediaQuery.sizeOf(context).width < 400)
-            IconButton(tooltip: 'Add plugins', onPressed: _syncing ? null : _add, icon: const Icon(Icons.add_rounded))
-          else
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: FilledButton.tonalIcon(
-                onPressed: _syncing ? null : _add,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Add'),
+    return Ambient(
+      child: Scaffold(
+          backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('Plugins'),
+          actions: [
+            if (_updates > 0)
+              IconButton(
+                tooltip: 'Download $_updates plugin update${_updates == 1 ? '' : 's'}',
+                onPressed: _syncing ? null : () => _checkUpdates(download: true),
+                icon: const Icon(Icons.download_rounded),
               ),
+            IconButton(
+              tooltip: 'Check for updates',
+              onPressed: _syncing ? null : () => _checkUpdates(),
+              icon: _syncing
+                  ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.refresh_rounded),
             ),
-        ],
-      ),
-      body: _repos.isEmpty
-          ? EmptyState(
-              face: '(・・ )?',
-              title: 'No plugins',
-              message: 'Search needs at least one.',
-              action: FilledButton.tonal(onPressed: _syncing ? null : _addKyoko, child: const Text('Add Kyoko')),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                for (final repo in _repos)
-                  _SettingsGroup(
-                    title: repo['name'] as String,
-                    icon: repo['official'] == true ? Icons.verified_rounded : Icons.extension_rounded,
-                    children: [
-                      for (final p in repo['plugins'] as List)
-                        p['loaded'] == true
-                            ? SwitchListTile(
-                                title: Text(p['name'] as String, style: bold),
-                                subtitle: p['updateAvailable'] == true
-                                    ? Text(
-                                        p['changelog'] != null ? 'v${p['newVersion']}: ${p['changelog']}' : 'Update available',
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(color: c.primary),
-                                      )
-                                    : null,
-                                value: !_disabled.contains(p['key']),
-                                onChanged: (v) => _toggle(p['key'] as String, v),
-                              )
-                            : ListTile(
-                                title: Text(p['name'] as String, style: bold),
-                                subtitle: Text(
-                                  p['compatible'] == true
-                                      ? p['updateAvailable'] == true
-                                            ? 'Download to enable'
-                                            : "Couldn't load"
-                                      : 'Needs a newer Aikatsu',
+            if (_updates > 0 && MediaQuery.sizeOf(context).width < 400)
+              IconButton(tooltip: 'Add plugins', onPressed: _syncing ? null : _add, icon: const Icon(Icons.add_rounded))
+            else
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: FilledButton.tonalIcon(
+                  onPressed: _syncing ? null : _add,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Add'),
+                ),
+              ),
+          ],
+        ),
+        body: _repos.isEmpty
+            ? EmptyState(
+                face: '(・・ )?',
+                title: 'No plugins',
+                message: 'Search needs at least one.',
+                action: FilledButton.tonal(onPressed: _syncing ? null : _addKyoko, child: const Text('Add Kyoko')),
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  for (final repo in _repos)
+                    _SettingsGroup(
+                      title: repo['name'] as String,
+                      icon: repo['official'] == true ? Icons.verified_rounded : Icons.extension_rounded,
+                      children: [
+                        for (final p in repo['plugins'] as List)
+                          p['loaded'] == true
+                              ? SwitchListTile(
+                                  title: Text(p['name'] as String, style: bold),
+                                  subtitle: p['updateAvailable'] == true
+                                      ? Text(
+                                          p['changelog'] != null ? 'v${p['newVersion']}: ${p['changelog']}' : 'Update available',
+                                          maxLines: 3,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(color: c.primary),
+                                        )
+                                      : null,
+                                  value: !_disabled.contains(p['key']),
+                                  onChanged: (v) => _toggle(p['key'] as String, v),
+                                )
+                              : ListTile(
+                                  title: Text(p['name'] as String, style: bold),
+                                  subtitle: Text(
+                                    p['compatible'] == true
+                                        ? p['updateAvailable'] == true
+                                              ? 'Download to enable'
+                                              : "Couldn't load"
+                                        : 'Needs a newer Aikatsu',
+                                  ),
                                 ),
-                              ),
-                      ListTile(
-                        title: Text(
-                          repo['error'] != null
-                              ? "Couldn't check or update"
-                              : '${repo['short']}${repo['official'] == true ? '' : '  ·  Third-party'}',
-                          style: t.textTheme.bodySmall?.copyWith(color: repo['error'] != null ? c.error : c.onSurfaceVariant),
+                        ListTile(
+                          title: Text(
+                            repo['error'] != null
+                                ? "Couldn't check or update"
+                                : '${repo['short']}${repo['official'] == true ? '' : '  ·  Third-party'}',
+                            style: t.textTheme.bodySmall?.copyWith(color: repo['error'] != null ? c.error : c.onSurfaceVariant),
+                          ),
+                          subtitle: repo['error'] != null
+                              ? Text('${repo['error']}', maxLines: 2, overflow: TextOverflow.ellipsis)
+                              : toInt(repo['updates']) > 0
+                              ? Text('${repo['updates']} plugin update${repo['updates'] == 1 ? '' : 's'} available')
+                              : null,
+                          trailing: TextButton(
+                            style: TextButton.styleFrom(foregroundColor: c.error),
+                            onPressed: _syncing ? null : () => _remove(Map<String, dynamic>.from(repo)),
+                            child: const Text('Remove'),
+                          ),
                         ),
-                        subtitle: repo['error'] != null
-                            ? Text('${repo['error']}', maxLines: 2, overflow: TextOverflow.ellipsis)
-                            : toInt(repo['updates']) > 0
-                            ? Text('${repo['updates']} plugin update${repo['updates'] == 1 ? '' : 's'} available')
-                            : null,
-                        trailing: TextButton(
-                          style: TextButton.styleFrom(foregroundColor: c.error),
-                          onPressed: _syncing ? null : () => _remove(Map<String, dynamic>.from(repo)),
-                          child: const Text('Remove'),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (!_repos.any((r) => r['official'] == true))
-                  Center(
-                    child: TextButton(onPressed: _syncing ? null : _addKyoko, child: const Text('Add Kyoko')),
-                  ),
-              ],
-            ),
+                      ],
+                    ),
+                  if (!_repos.any((r) => r['official'] == true))
+                    Center(
+                      child: TextButton(onPressed: _syncing ? null : _addKyoko, child: const Text('Add Kyoko')),
+                    ),
+                ],
+              ),
+      ),
     );
   }
 }
@@ -1220,43 +1248,46 @@ class _DevicesPageState extends State<_DevicesPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Devices'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: IconButton(
-              tooltip: 'Check again',
-              onPressed: _checking ? null : _check,
-              icon: _checking
-                  ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.refresh_rounded),
+    return Ambient(
+      child: Scaffold(
+          backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('Devices'),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                tooltip: 'Check again',
+                onPressed: _checking ? null : _check,
+                icon: _checking
+                    ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.refresh_rounded),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+        body: _devices.isEmpty
+            ? EmptyState(
+                face: _checking ? '(・・ )?' : '(˘▾˘)',
+                title: _checking ? 'Looking for devices' : 'No devices yet',
+                message: _checking ? '' : 'Turn on "Share your folders" on your PC. It shows up here once its folders load.',
+              )
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  _SettingsGroup(
+                    title: 'Shared folders',
+                    icon: Icons.folder_shared_rounded,
+                    children: [for (final d in _devices) _tile(Map<String, dynamic>.from(d))],
+                  ),
+                ],
+              ),
       ),
-      body: _devices.isEmpty
-          ? EmptyState(
-              face: _checking ? '(・・ )?' : '(˘▾˘)',
-              title: _checking ? 'Looking for devices' : 'No devices yet',
-              message: _checking ? '' : 'Turn on "Share your folders" on your PC. It shows up here once its folders load.',
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                _SettingsGroup(
-                  title: 'Shared folders',
-                  icon: Icons.folder_shared_rounded,
-                  children: [for (final d in _devices) _tile(Map<String, dynamic>.from(d))],
-                ),
-              ],
-            ),
     );
   }
 }
 
-/// A cozy grouped card for settings sections with an icon badge header.
+/// A cozy grouped card for settings sections with a tonal squircle badge header.
 class _SettingsGroup extends StatelessWidget {
   const _SettingsGroup({required this.title, required this.icon, required this.children});
 
@@ -1267,6 +1298,7 @@ class _SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
+    final aikatsu = context.aikatsu;
     final r = BorderRadius.circular(22);
 
     return Padding(
@@ -1275,40 +1307,44 @@ class _SettingsGroup extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
             child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(color: c.primary.withValues(alpha: 0.15), shape: BoxShape.circle),
-                  child: Icon(icon, size: 16, color: c.primary),
+                SquircleBadge(
+                  size: 30,
+                  radius: 10,
+                  color: c.secondaryContainer,
+                  child: Icon(icon, size: 16, color: c.onSecondaryContainer),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Flexible(
                   child: Text(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontFamily: 'GoogleSansFlex', fontWeight: FontWeight.w700, fontSize: 14, color: c.primary),
+                    style: TextStyle(fontFamily: 'GoogleSansFlex', fontWeight: FontWeight.w700, fontSize: 14.5, color: c.onSurface),
                   ),
                 ),
               ],
             ),
           ),
-          Material(
-            color: c.surfaceContainer,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: r,
-              side: BorderSide(color: c.outlineVariant.withValues(alpha: 0.5), width: 1),
-            ),
-            child: Column(
-              children: [
-                for (var i = 0; i < children.length; i++) ...[
-                  if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: c.outlineVariant.withValues(alpha: 0.35)),
-                  children[i],
+          DecoratedBox(
+            decoration: BoxDecoration(borderRadius: r, boxShadow: aikatsu.softShadow),
+            child: Material(
+              color: c.surfaceContainer,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: r,
+                side: BorderSide(color: c.outlineVariant.withValues(alpha: 0.5), width: 1),
+              ),
+              child: Column(
+                children: [
+                  for (var i = 0; i < children.length; i++) ...[
+                    if (i > 0) Divider(height: 1, indent: 18, endIndent: 18, color: c.outlineVariant.withValues(alpha: 0.35)),
+                    children[i],
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],

@@ -30,6 +30,7 @@ class DownloadsPage extends StatefulWidget {
 
 class _DownloadsPageState extends State<DownloadsPage> {
   Map<int, dynamic> _jobs = {}; // id → job
+  String _filter = 'all'; // all | active | finished
   late final StreamSubscription<(String, dynamic)> _sub;
 
   @override
@@ -62,71 +63,139 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final active = jobs.where((j) => activeDownloadStates.contains(j['state'])).toList();
     final history = jobs.where((j) => !activeDownloadStates.contains(j['state'])).toList();
     final hasFinished = history.isNotEmpty;
+    final totalSpeed = active.fold<num>(0, (sum, j) => sum + toInt(j['speed']));
+    final shown = switch (_filter) {
+      'active' => active,
+      'finished' => history,
+      _ => jobs,
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text('Downloads', style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-              ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: StateBand(
+            icon: active.isNotEmpty ? Icons.downloading_rounded : Icons.download_rounded,
+            title: 'Downloads',
+            active: active.isNotEmpty,
+            subtitle: active.isNotEmpty
+                ? '${active.length} active download${active.length == 1 ? '' : 's'}${totalSpeed > 0 ? '  ·  ${formatBytes(totalSpeed)}/s' : ''}'
+                : jobs.isNotEmpty
+                ? '${history.length} completed or stopped'
+                : 'Save episodes from any anime page',
+            actions: [
               if (hasFinished)
-                BouncyTap(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () {
+                TextButton.icon(
+                  icon: const Icon(Icons.clear_all_rounded, size: 18),
+                  label: const Text('Clear history'),
+                  onPressed: () {
                     Api.get('clearDownloads');
                     _reload();
                   },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: c.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: c.outlineVariant.withValues(alpha: 0.5)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.clear_all_rounded, size: 16, color: c.primary),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Clear history',
-                          style: TextStyle(fontFamily: 'GoogleSansFlex', fontSize: 12.5, fontWeight: FontWeight.w600, color: c.onSurface),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
             ],
+            bottom: jobs.isEmpty
+                ? null
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: c.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: c.outlineVariant.withValues(alpha: 0.45)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final (value, label, count) in [
+                            ('all', 'All', jobs.length),
+                            ('active', 'Active', active.length),
+                            ('finished', 'Finished', history.length),
+                          ])
+                            BouncyTap(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () => setState(() => _filter = value),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOutCubic,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: _filter == value ? c.primaryContainer : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontFamily: 'GoogleSansFlex',
+                                        fontSize: 12.5,
+                                        fontWeight: _filter == value ? FontWeight.w700 : FontWeight.w500,
+                                        color: _filter == value ? c.onPrimaryContainer : c.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                      decoration: BoxDecoration(
+                                        color: _filter == value ? c.primary.withValues(alpha: 0.25) : c.surfaceContainerHighest,
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '$count',
+                                        style: TextStyle(
+                                          fontFamily: 'GoogleSansFlex',
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: _filter == value ? c.onPrimaryContainer : c.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
           ),
         ),
         Expanded(
-          child: jobs.isEmpty
-              ? const SingleChildScrollView(
-                  padding: EdgeInsets.only(bottom: 110),
+          child: shown.isEmpty
+              ? SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 110),
                   child: EmptyState(
                     face: '( ˘▽˘)っ♨',
-                    title: 'No downloads',
-                    message: "Start one from an anime's page.",
+                    title: jobs.isEmpty
+                        ? 'No downloads'
+                        : _filter == 'active'
+                        ? 'No active downloads'
+                        : 'No finished downloads',
+                    message: jobs.isEmpty ? "Start one from an anime's page." : '',
                   ),
                 )
               : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 110), // clearance for bottom nav
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 110), // clearance for bottom nav
                   children: [
-                    for (final (title, list) in [('In progress', active), ('History', history)])
-                      if (list.isNotEmpty) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
-                          child: Text(
-                            '$title  ·  ${list.length}',
-                            style: t.textTheme.titleSmall?.copyWith(color: c.onSurfaceVariant, fontWeight: FontWeight.w700),
+                    if (_filter == 'all')
+                      for (final (title, list) in [('In progress', active), ('History', history)]) ...[
+                        if (list.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+                            child: Text(
+                              '$title  ·  ${list.length}',
+                              style: t.textTheme.titleSmall?.copyWith(color: c.onSurfaceVariant, fontWeight: FontWeight.w700),
+                            ),
                           ),
-                        ),
-                        for (final j in list) ...[_tile(context, j), const SizedBox(height: 10)],
-                      ],
+                          for (final j in list) ...[_tile(context, j), const SizedBox(height: 10)],
+                        ],
+                      ]
+                    else
+                      for (final j in shown) ...[_tile(context, j), const SizedBox(height: 10)],
                   ],
                 ),
         ),
@@ -154,14 +223,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
       _ => Icons.download_rounded,
     };
 
-    final statusColor = switch (state) {
-      'done' => c.primary,
-      'failed' => c.error,
-      'cancelled' => c.outline,
-      _ => c.primary,
-    };
-
-    final r = BorderRadius.circular(18);
+    final r = BorderRadius.circular(20);
 
     return BouncyTap(
       borderRadius: r,
@@ -170,61 +232,110 @@ class _DownloadsPageState extends State<DownloadsPage> {
         decoration: BoxDecoration(
           color: c.surfaceContainer,
           borderRadius: r,
-          border: Border.all(color: state == 'done' ? c.primary.withValues(alpha: 0.4) : c.outlineVariant.withValues(alpha: 0.5), width: 1),
+          border: Border.all(
+            color: state == 'done'
+                ? c.primary.withValues(alpha: 0.4)
+                : state == 'failed'
+                ? c.error.withValues(alpha: 0.4)
+                : c.outlineVariant.withValues(alpha: 0.5),
+            width: 1,
+          ),
           boxShadow: state == 'done' ? aikatsu.softShadow : null,
         ),
-        padding: const EdgeInsets.all(14),
-        child: Row(
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
           children: [
-            // Status avatar
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-                border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+            if (state == 'done' || active)
+              Positioned.fill(
+                child: SakuraBackdrop(color: c.primary, secondaryColor: c.tertiary, blossomSize: 88, opacity: 0.65),
               ),
-              child: Icon(icon, color: statusColor, size: 22),
-            ),
-            const SizedBox(width: 14),
-            // Info & Progress
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
                 children: [
-                  Text(
-                    '${j['title']}  ·  Episode ${j['episode']}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    detail,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: t.textTheme.bodySmall?.copyWith(color: state == 'failed' ? c.error : c.onSurfaceVariant, fontSize: 12),
-                  ),
-                  if (active) ...[
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: downloading ? toDouble(j['progress']) : null,
-                        minHeight: 5,
-                        backgroundColor: c.surfaceContainerHighest,
-                        valueColor: AlwaysStoppedAnimation<Color>(aikatsu.sakuraGlow),
+                  if (state == 'done')
+                    ScallopBadge(
+                      size: 46,
+                      color: c.primary,
+                      child: Icon(icon, color: c.onPrimary, size: 22),
+                    )
+                  else
+                    SquircleBadge(
+                      size: 46,
+                      radius: 14,
+                      color: state == 'failed'
+                          ? c.errorContainer
+                          : state == 'cancelled'
+                          ? c.surfaceContainerHighest
+                          : c.secondaryContainer,
+                      child: Icon(
+                        icon,
+                        size: 21,
+                        color: state == 'failed'
+                            ? c.onErrorContainer
+                            : state == 'cancelled'
+                            ? c.outline
+                            : c.onSecondaryContainer,
                       ),
                     ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${j['title']}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            PillBadge(label: 'Ep ${j['episode']}'),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          detail,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.textTheme.bodySmall?.copyWith(
+                            color: state == 'failed' ? c.error : c.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (active) ...[
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: downloading ? toDouble(j['progress']) : null,
+                              minHeight: 5,
+                              backgroundColor: c.surfaceContainerHighest,
+                              valueColor: AlwaysStoppedAnimation<Color>(aikatsu.sakuraGlow),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (downloading) ...[
+                    const SizedBox(width: 10),
+                    Text(
+                      '${(toDouble(j['progress']) * 100).round()}%',
+                      style: t.textTheme.labelMedium?.copyWith(color: c.primary, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                  if (active) ...[
+                    const SizedBox(width: 4),
+                    IconButton(icon: const Icon(Icons.close_rounded, size: 20), onPressed: () => Api.get('cancelDownload', {'id': j['id']})),
                   ],
                 ],
               ),
             ),
-            if (active) ...[
-              const SizedBox(width: 10),
-              IconButton(icon: const Icon(Icons.close_rounded, size: 20), onPressed: () => Api.get('cancelDownload', {'id': j['id']})),
-            ],
           ],
         ),
       ),

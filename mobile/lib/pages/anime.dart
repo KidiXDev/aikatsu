@@ -314,11 +314,11 @@ class _AnimePageState extends State<AnimePage> {
     if (characters.isEmpty && staff.isEmpty) return [const SliverToBoxAdapter(child: EmptyState(face: '(・・ )?', title: 'No cast or staff'))];
     return [
       if (characters.isNotEmpty) ...[
-        sectionHeader(context, 'Characters', Icons.groups_rounded, subtitle: '${characters.length}'),
+        sectionHeader(context, 'Characters', Icons.groups_rounded, count: characters.length),
         _tiles(characters.length, 480, 92, (i) => _CharacterTile(characters[i])),
       ],
       if (staff.isNotEmpty) ...[
-        sectionHeader(context, 'Staff', Icons.movie_rounded, subtitle: '${staff.length}'),
+        sectionHeader(context, 'Staff', Icons.movie_rounded, count: staff.length),
         _tiles(staff.length, 360, 92, (i) => _StaffTile(staff[i])),
       ],
     ];
@@ -375,35 +375,43 @@ class _AnimePageState extends State<AnimePage> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         sliver: SliverToBoxAdapter(
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             decoration: _card(c),
-            child: Column(
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
               children: [
-                for (final (i, (label, value)) in facts.indexed) ...[
-                  if (i > 0) Divider(height: 1, color: c.outlineVariant.withValues(alpha: 0.35)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: 92,
-                          child: Text(label, style: t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant)),
-                        ),
-                        Expanded(
-                          child: Text(value, style: t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                const Positioned.fill(child: SakuraBackdrop(blossomSize: 96, opacity: 0.5)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Column(
+                    children: [
+                      for (final (i, (label, value)) in facts.indexed) ...[
+                        if (i > 0) Divider(height: 1, color: c.outlineVariant.withValues(alpha: 0.35)),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 92,
+                                child: Text(label, style: t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant)),
+                              ),
+                              Expanded(
+                                child: Text(value, style: t.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ],
             ),
           ),
         ),
       ),
       if (tags.isNotEmpty) ...[
-        sectionHeader(context, 'Tags', Icons.sell_rounded, subtitle: '${tags.length}'),
+        sectionHeader(context, 'Tags', Icons.sell_rounded, count: tags.length),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverToBoxAdapter(
@@ -418,11 +426,11 @@ class _AnimePageState extends State<AnimePage> {
         ),
       ],
       if (relations.isNotEmpty) ...[
-        sectionHeader(context, 'Related', Icons.link_rounded, subtitle: '${relations.length}'),
+        sectionHeader(context, 'Related', Icons.link_rounded, count: relations.length),
         _tiles(relations.length, 480, 108, (i) => _RelationTile(relations[i], onTap: () => _openRelated(relations[i]))),
       ],
       if (recommendations.isNotEmpty) ...[
-        sectionHeader(context, 'Recommendations', Icons.auto_awesome_rounded, subtitle: '${recommendations.length}'),
+        sectionHeader(context, 'Recommendations', Icons.auto_awesome_rounded, count: recommendations.length),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverGrid.builder(
@@ -470,397 +478,436 @@ class _AnimePageState extends State<AnimePage> {
     final splitRoles = roles.contains('MAIN') && roles.contains('SUPPORTING');
     final role = splitRoles ? _role : 'all';
 
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            expandedHeight: 220,
-            title: Text(
-              d.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            actions: [
-              IconButton(
-                icon: Icon(watchStatuses.where((s) => s.$1 == d.watchEntry?['status']).firstOrNull?.$3 ?? Icons.bookmark_add_outlined),
-                tooltip: 'Watchlist',
-                onPressed: d.metaLoaded ? _watchMenu : null,
+    return Ambient(
+      image: text([meta?['cover'], widget.anime['image']]),
+      child: Scaffold(
+          backgroundColor: Colors.transparent,
+        body: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              pinned: true,
+              expandedHeight: 208,
+              backgroundColor: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.scrolledUnder) ? c.surface : Colors.transparent),
+              title: Text(
+                d.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              if (!_local) IconButton(icon: const Icon(Icons.edit_rounded), tooltip: 'Choose anime', onPressed: _chooseAnime),
-              IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: () => d.load(refresh: true)),
-            ],
-            flexibleSpace: FlexibleSpaceBar(
-              background: BlurredArt(
-                banner,
-                sigma: blur,
-                overlay: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [c.surface.withValues(alpha: 0.2), c.surface.withValues(alpha: 0.75), c.surface, c.surface],
-                  stops: const [0.0, 0.5, 0.85, 1.0],
+              actions: [
+                IconButton(
+                  icon: Icon(watchStatuses.where((s) => s.$1 == d.watchEntry?['status']).firstOrNull?.$3 ?? Icons.bookmark_add_outlined),
+                  tooltip: 'Watchlist',
+                  onPressed: d.metaLoaded ? _watchMenu : null,
+                ),
+                if (!_local) IconButton(icon: const Icon(Icons.edit_rounded), tooltip: 'Choose anime', onPressed: _chooseAnime),
+                IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: () => d.load(refresh: true)),
+              ],
+              flexibleSpace: FlexibleSpaceBar(
+                background: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (r) => const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.white, Colors.white, Colors.transparent],
+                        stops: [0.0, 0.45, 1.0],
+                      ).createShader(r),
+                      child: BlurredArt(
+                        banner,
+                        sigma: blur,
+                        overlay: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [c.surface.withValues(alpha: 0.18), c.surface.withValues(alpha: 0.72)],
+                        ),
+                      ),
+                    ),
+                    const SakuraBackdrop(blossomSize: 128, opacity: 0.8),
+                    const SakuraFall(count: 6),
+                  ],
                 ),
               ),
             ),
-          ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            sliver: SliverList.list(
-              children: [
-                // Anime Header Block
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(width: 110, height: 160, child: Cover(d.cover, radius: 18)),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            d.title,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.25),
-                          ),
-                          if (subtitles.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              subtitles.join('  ·  '),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant, fontSize: 13),
-                            ),
-                          ],
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              PillBadge(label: Api.sourceName(widget.anime['source']), icon: _local ? Icons.folder_rounded : Icons.public_rounded),
-                              if (toInt(meta?['score']) > 0)
-                                PillBadge(label: '★ ${(toInt(meta?['score']) / 10).toStringAsFixed(1)}', color: const Color(0xffffb84d)),
-                              if (text([meta?['format']]).isNotEmpty) PillBadge(label: prettyEnum(meta?['format']), icon: Icons.tv_rounded),
-                              if (season.isNotEmpty) PillBadge(label: season, icon: Icons.calendar_month_rounded),
-                              if (d.episodes.isNotEmpty || total > 0)
-                                PillBadge(
-                                  label: [
-                                    d.episodes.isEmpty ? '$total eps' : '${d.episodes.length} eps${total > d.episodes.length ? ' / $total' : ''}',
-                                    if (duration > 0) '${duration}m',
-                                  ].join(' · '),
-                                  icon: Icons.video_library_rounded,
-                                ),
-                              if (text([meta?['status']]).isNotEmpty)
-                                PillBadge(label: prettyEnum(meta?['status']), icon: Icons.radio_button_checked_rounded),
-                              for (final g in (meta?['genres'] as List?) ?? []) PillBadge(label: '$g'),
-                            ],
-                          ),
-                          if (next != null) ...[
-                            const SizedBox(height: 8),
-                            PillBadge(
-                              label: airsAfter.isEmpty ? 'Ep ${next['episode']} airing now' : 'Ep ${next['episode']} airs in $airsAfter',
-                              icon: Icons.schedule_rounded,
-                              color: c.onPrimaryContainer,
-                              backgroundColor: c.primaryContainer,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-
-                // Primary Action Bar
-                Row(
-                  children: [
-                    Expanded(
-                      child: BouncyTap(
-                        borderRadius: BorderRadius.circular(999),
-                        onTap: d.episodes.isEmpty ? null : () => _play(d.continueIndex),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 18),
-                          decoration: BoxDecoration(
-                            color: d.episodes.isEmpty ? c.surfaceContainerHighest : c.primary,
-                            borderRadius: BorderRadius.circular(999),
-                            boxShadow: d.episodes.isEmpty ? null : aikatsu.softShadow,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                d.loading ? Icons.hourglass_top_rounded : Icons.play_arrow_rounded,
-                                color: d.episodes.isEmpty ? c.onSurfaceVariant : c.onPrimary,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  d.episodes.isEmpty
-                                      ? (d.loading ? 'Loading episodes…' : 'Play')
-                                      : d.progress.isNotEmpty
-                                      ? 'Continue  ·  Ep ${d.episodes[d.continueIndex]['num']}'
-                                      : 'Play  ·  Ep ${d.episodes.first['num']}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: 'GoogleSansFlex',
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14,
-                                    color: d.episodes.isEmpty ? c.onSurfaceVariant : c.onPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    BouncyTap(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: _local ? _chooseAnime : (d.episodes.isEmpty ? null : () => showDownloadSheet(context, d)),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 18),
-                        decoration: BoxDecoration(
-                          color: c.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: c.outlineVariant.withValues(alpha: 0.5)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(_local ? Icons.link_rounded : Icons.download_rounded, color: c.onSurface, size: 20),
-                            const SizedBox(width: 6),
-                            Text(
-                              _local ? 'Choose anime…' : 'Download…',
-                              style: TextStyle(
-                                fontFamily: 'GoogleSansFlex',
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13.5,
-                                color: c.onSurface,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                // Synopsis Card
-                if (text([meta?['description']]).isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  BouncyTap(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () => setState(() => _synopsisOpen = !_synopsisOpen),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: c.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: c.outlineVariant.withValues(alpha: 0.45)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                'SYNOPSIS',
-                                style: TextStyle(
-                                  fontFamily: 'GoogleSansFlex',
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.8,
-                                  color: c.primary,
-                                ),
-                              ),
-                              const Spacer(),
-                              Icon(
-                                _synopsisOpen ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                                size: 18,
-                                color: c.onSurfaceVariant,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            meta!['description'],
-                            maxLines: _synopsisOpen ? null : 4,
-                            overflow: _synopsisOpen ? null : TextOverflow.ellipsis,
-                            style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant, height: 1.45),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 22),
-                SegmentedButton<String>(
-                  expandedInsets: EdgeInsets.zero,
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 'episodes', icon: Icon(Icons.video_library_rounded), label: Text('Episodes')),
-                    ButtonSegment(value: 'cast', icon: Icon(Icons.groups_rounded), label: Text('Cast')),
-                    ButtonSegment(value: 'details', icon: Icon(Icons.info_outline_rounded), label: Text('Details')),
-                  ],
-                  selected: {_section},
-                  onSelectionChanged: (v) => setState(() {
-                    _section = v.first;
-                    _jump = '';
-                  }),
-                ),
-                if (_section == 'cast' && splitRoles) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              sliver: SliverList.list(
+                children: [
+                  // Anime Header Block
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (final (value, label) in [('all', 'All'), ('MAIN', 'Main'), ('SUPPORTING', 'Supporting')])
-                        ChoiceChip(
-                          label: Text('$label  ${value == 'all' ? characters.length : characters.where((ch) => ch['role'] == value).length}'),
-                          selected: value == role,
-                          showCheckmark: false,
-                          onSelected: (_) => setState(() => _role = value),
+                      Container(
+                        width: 112,
+                        height: 162,
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), boxShadow: aikatsu.cardShadow),
+                        child: Cover(d.cover, radius: 18),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              d.title,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.25),
+                            ),
+                            if (subtitles.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                subtitles.join('  ·  '),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant, fontSize: 13),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                PillBadge(label: Api.sourceName(widget.anime['source']), icon: _local ? Icons.folder_rounded : Icons.public_rounded),
+                                if (toInt(meta?['score']) > 0)
+                                  PillBadge(
+                                    label: '★ ${(toInt(meta?['score']) / 10).toStringAsFixed(1)}',
+                                    color: c.onTertiaryContainer,
+                                    backgroundColor: c.tertiaryContainer,
+                                  ),
+                                if (text([meta?['format']]).isNotEmpty) PillBadge(label: prettyEnum(meta?['format']), icon: Icons.tv_rounded),
+                                if (season.isNotEmpty) PillBadge(label: season, icon: Icons.calendar_month_rounded),
+                                if (d.episodes.isNotEmpty || total > 0)
+                                  PillBadge(
+                                    label: [
+                                      d.episodes.isEmpty ? '$total eps' : '${d.episodes.length} eps${total > d.episodes.length ? ' / $total' : ''}',
+                                      if (duration > 0) '${duration}m',
+                                    ].join(' · '),
+                                    icon: Icons.video_library_rounded,
+                                  ),
+                                if (text([meta?['status']]).isNotEmpty)
+                                  PillBadge(label: prettyEnum(meta?['status']), icon: Icons.radio_button_checked_rounded),
+                                for (final g in (meta?['genres'] as List?) ?? []) PillBadge(label: '$g'),
+                              ],
+                            ),
+                            if (next != null) ...[
+                              const SizedBox(height: 8),
+                              PillBadge(
+                                label: airsAfter.isEmpty ? 'Ep ${next['episode']} airing now' : 'Ep ${next['episode']} airs in $airsAfter',
+                                icon: Icons.schedule_rounded,
+                                color: c.onPrimaryContainer,
+                                backgroundColor: c.primaryContainer,
+                              ),
+                            ],
+                          ],
                         ),
+                      ),
                     ],
                   ),
-                ],
-                if (_section == 'episodes') ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
+
+                  // Primary Action Bar
                   Row(
                     children: [
                       Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: d.episodes.isEmpty
-                              ? null
-                              : Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(color: c.surfaceContainerHighest, borderRadius: BorderRadius.circular(999)),
+                        child: BouncyTap(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: d.episodes.isEmpty ? null : () => _play(d.continueIndex),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 18),
+                            decoration: BoxDecoration(
+                              gradient: d.episodes.isEmpty ? null : aikatsu.sakuraGradient,
+                              color: d.episodes.isEmpty ? c.surfaceContainerHighest : null,
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: d.episodes.isEmpty ? null : aikatsu.softShadow,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  d.loading ? Icons.hourglass_top_rounded : Icons.play_arrow_rounded,
+                                  color: d.episodes.isEmpty ? c.onSurfaceVariant : c.onPrimary,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
                                   child: Text(
-                                    watched > 0 ? '$watched / ${d.episodes.length} watched' : '${d.episodes.length} episodes',
+                                    d.episodes.isEmpty
+                                        ? (d.loading ? 'Loading episodes…' : 'Play')
+                                        : d.progress.isNotEmpty
+                                        ? 'Continue  ·  Ep ${d.episodes[d.continueIndex]['num']}'
+                                        : 'Play  ·  Ep ${d.episodes.first['num']}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontFamily: 'GoogleSansFlex',
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: c.onSurfaceVariant,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                      color: d.episodes.isEmpty ? c.onSurfaceVariant : c.onPrimary,
                                     ),
                                   ),
                                 ),
-                        ),
-                      ),
-                      SizedBox(
-                        width: 125,
-                        height: 38,
-                        child: TextField(
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                          style: const TextStyle(fontSize: 13),
-                          decoration: InputDecoration(
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            prefixIcon: const Icon(Icons.tag_rounded, size: 16),
-                            hintText: 'Jump to…',
-                            hintStyle: TextStyle(fontSize: 12, color: c.onSurfaceVariant.withValues(alpha: 0.6)),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(999),
-                              borderSide: BorderSide(color: c.outlineVariant.withValues(alpha: 0.5)),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(999),
-                              borderSide: BorderSide(color: c.outlineVariant.withValues(alpha: 0.5)),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(999),
-                              borderSide: BorderSide(color: c.primary, width: 1.2),
+                              ],
                             ),
                           ),
-                          onChanged: (v) => setState(() => _jump = v),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      if (d.episodes.isNotEmpty)
-                        IconButton(
-                          icon: Icon(watched == d.episodes.length ? Icons.remove_done_rounded : Icons.done_all_rounded, size: 20),
-                          tooltip: watched == d.episodes.length ? 'Mark all unwatched' : 'Mark all watched',
-                          onPressed: d.metaLoaded ? () => _markAll(watched < d.episodes.length) : null,
+                      const SizedBox(width: 10),
+                      BouncyTap(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: _local ? _chooseAnime : (d.episodes.isEmpty ? null : () => showDownloadSheet(context, d)),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 18),
+                          decoration: BoxDecoration(
+                            color: c.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: c.outlineVariant.withValues(alpha: 0.5)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(_local ? Icons.link_rounded : Icons.download_rounded, color: c.onSurface, size: 20),
+                              const SizedBox(width: 6),
+                              Text(
+                                _local ? 'Choose anime…' : 'Download…',
+                                style: TextStyle(
+                                  fontFamily: 'GoogleSansFlex',
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13.5,
+                                  color: c.onSurface,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      IconButton(
-                        icon: Icon(_descending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 20),
-                        onPressed: () => setState(() => _descending = !_descending),
                       ),
                     ],
                   ),
+
+                  // Synopsis Card
+                  if (text([meta?['description']]).isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    BouncyTap(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => setState(() => _synopsisOpen = !_synopsisOpen),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: c.surfaceContainer,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: c.outlineVariant.withValues(alpha: 0.45)),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(
+                          children: [
+                            const Positioned.fill(child: SakuraBackdrop(blossomSize: 88, opacity: 0.55)),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      SquircleBadge(
+                                        size: 22,
+                                        radius: 7,
+                                        color: c.secondaryContainer,
+                                        child: Icon(Icons.subject_rounded, size: 13, color: c.onSecondaryContainer),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        'Synopsis',
+                                        style: t.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+                                      ),
+                                      const Spacer(),
+                                      Icon(
+                                        _synopsisOpen ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                                        size: 18,
+                                        color: c.onSurfaceVariant,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    meta!['description'],
+                                    maxLines: _synopsisOpen ? null : 4,
+                                    overflow: _synopsisOpen ? null : TextOverflow.ellipsis,
+                                    style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant, height: 1.45),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  SegmentedButton<String>(
+                    expandedInsets: EdgeInsets.zero,
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'episodes', icon: Icon(Icons.video_library_rounded), label: Text('Episodes')),
+                      ButtonSegment(value: 'cast', icon: Icon(Icons.groups_rounded), label: Text('Cast')),
+                      ButtonSegment(value: 'details', icon: Icon(Icons.info_outline_rounded), label: Text('Details')),
+                    ],
+                    selected: {_section},
+                    onSelectionChanged: (v) => setState(() {
+                      _section = v.first;
+                      _jump = '';
+                    }),
+                  ),
+                  if (_section == 'cast' && splitRoles) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (value, label) in [('all', 'All'), ('MAIN', 'Main'), ('SUPPORTING', 'Supporting')])
+                          ChoiceChip(
+                            label: Text('$label  ${value == 'all' ? characters.length : characters.where((ch) => ch['role'] == value).length}'),
+                            selected: value == role,
+                            showCheckmark: false,
+                            onSelected: (_) => setState(() => _role = value),
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (_section == 'episodes') ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: d.episodes.isEmpty
+                                ? null
+                                : Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(color: c.surfaceContainerHighest, borderRadius: BorderRadius.circular(999)),
+                                    child: Text(
+                                      watched > 0 ? '$watched / ${d.episodes.length} watched' : '${d.episodes.length} episodes',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'GoogleSansFlex',
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: c.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 125,
+                          height: 38,
+                          child: TextField(
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              prefixIcon: const Icon(Icons.tag_rounded, size: 16),
+                              hintText: 'Jump to…',
+                              hintStyle: TextStyle(fontSize: 12, color: c.onSurfaceVariant.withValues(alpha: 0.6)),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(999),
+                                borderSide: BorderSide(color: c.outlineVariant.withValues(alpha: 0.5)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(999),
+                                borderSide: BorderSide(color: c.outlineVariant.withValues(alpha: 0.5)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(999),
+                                borderSide: BorderSide(color: c.primary, width: 1.2),
+                              ),
+                            ),
+                            onChanged: (v) => setState(() => _jump = v),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        if (d.episodes.isNotEmpty)
+                          IconButton(
+                            icon: Icon(watched == d.episodes.length ? Icons.remove_done_rounded : Icons.done_all_rounded, size: 20),
+                            tooltip: watched == d.episodes.length ? 'Mark all unwatched' : 'Mark all watched',
+                            onPressed: d.metaLoaded ? () => _markAll(watched < d.episodes.length) : null,
+                          ),
+                        IconButton(
+                          icon: Icon(_descending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 20),
+                          onPressed: () => setState(() => _descending = !_descending),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ),
-          if (_section == 'cast') ..._castSlivers(context, role == 'all' ? characters : characters.where((ch) => ch['role'] == role).toList()),
-          if (_section == 'details') ..._detailSlivers(context),
-          if (_section != 'episodes')
-            const SliverToBoxAdapter(child: SizedBox(height: 40))
-          else if (d.loading && d.episodes.isEmpty)
-            const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(48),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            )
-          else if (d.episodes.isEmpty)
-            SliverToBoxAdapter(
-              child: EmptyState(
-                face: '(×﹏×)',
-                error: true,
-                title: d.error.isNotEmpty ? "Couldn't load episodes from ${Api.sourceName(widget.anime['source'])}" : 'No episodes yet',
-                message: d.error.isNotEmpty ? Api.describe(d.error) : '',
-                details: d.error,
-                action: FilledButton.tonalIcon(
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Try again'),
-                  onPressed: () => d.load(refresh: true),
-                ),
-              ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
-              sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 480,
-                  mainAxisExtent: 78,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                ),
-                itemCount: eps.length,
-                itemBuilder: (context, i) {
-                  final ep = eps[i] as Map<String, dynamic>;
-                  return EpisodeTile(
-                    num: ep['num'],
-                    title: d.episodeTitle(ep),
-                    filler: d.info[ep['num']]?['filler'] == true,
-                    recap: d.info[ep['num']]?['recap'] == true,
-                    record: d.progress[ep['num']],
-                    current: ep['num'] == current,
-                    downloaded: d.localFiles.containsKey(ep['url']),
-                    onTap: () => _play(d.episodes.indexWhere((e) => e['url'] == ep['url'])),
-                    onLongPress: () => _episodeMenu(ep),
-                  );
-                },
               ),
             ),
-        ],
+            if (_section == 'cast') ..._castSlivers(context, role == 'all' ? characters : characters.where((ch) => ch['role'] == role).toList()),
+            if (_section == 'details') ..._detailSlivers(context),
+            if (_section != 'episodes')
+              const SliverToBoxAdapter(child: SizedBox(height: 40))
+            else if (d.loading && d.episodes.isEmpty)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(48),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              )
+            else if (d.episodes.isEmpty)
+              SliverToBoxAdapter(
+                child: EmptyState(
+                  face: '(×﹏×)',
+                  error: true,
+                  title: d.error.isNotEmpty ? "Couldn't load episodes from ${Api.sourceName(widget.anime['source'])}" : 'No episodes yet',
+                  message: d.error.isNotEmpty ? Api.describe(d.error) : '',
+                  details: d.error,
+                  action: FilledButton.tonalIcon(
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Try again'),
+                    onPressed: () => d.load(refresh: true),
+                  ),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+                sliver: SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 480,
+                    mainAxisExtent: 78,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                  ),
+                  itemCount: eps.length,
+                  itemBuilder: (context, i) {
+                    final ep = eps[i] as Map<String, dynamic>;
+                    return EpisodeTile(
+                      num: ep['num'],
+                      title: d.episodeTitle(ep),
+                      filler: d.info[ep['num']]?['filler'] == true,
+                      recap: d.info[ep['num']]?['recap'] == true,
+                      record: d.progress[ep['num']],
+                      current: ep['num'] == current,
+                      downloaded: d.localFiles.containsKey(ep['url']),
+                      onTap: () => _play(d.episodes.indexWhere((e) => e['url'] == ep['url'])),
+                      onLongPress: () => _episodeMenu(ep),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
 BoxDecoration _card(ColorScheme c) => BoxDecoration(
-  color: c.surfaceContainerLow,
-  borderRadius: BorderRadius.circular(16),
+  color: c.surfaceContainer,
+  borderRadius: BorderRadius.circular(18),
   border: Border.all(color: c.outlineVariant.withValues(alpha: 0.45)),
 );
 

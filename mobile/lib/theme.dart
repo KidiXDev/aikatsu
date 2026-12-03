@@ -84,6 +84,8 @@ class AikatsuTheme extends ThemeExtension<AikatsuTheme> {
     required this.sakuraGlow,
     required this.sakuraGradient,
     required this.heroGradient,
+    required this.bandColor,
+    required this.bandBorder,
     required this.cardBorder,
     required this.cardShadow,
     required this.softShadow,
@@ -94,6 +96,8 @@ class AikatsuTheme extends ThemeExtension<AikatsuTheme> {
   final Color sakuraGlow;
   final LinearGradient sakuraGradient;
   final LinearGradient heroGradient;
+  final Color bandColor;
+  final BorderSide bandBorder;
   final BorderSide cardBorder;
   final List<BoxShadow> cardShadow;
   final List<BoxShadow> softShadow;
@@ -105,6 +109,8 @@ class AikatsuTheme extends ThemeExtension<AikatsuTheme> {
     Color? sakuraGlow,
     LinearGradient? sakuraGradient,
     LinearGradient? heroGradient,
+    Color? bandColor,
+    BorderSide? bandBorder,
     BorderSide? cardBorder,
     List<BoxShadow>? cardShadow,
     List<BoxShadow>? softShadow,
@@ -115,6 +121,8 @@ class AikatsuTheme extends ThemeExtension<AikatsuTheme> {
       sakuraGlow: sakuraGlow ?? this.sakuraGlow,
       sakuraGradient: sakuraGradient ?? this.sakuraGradient,
       heroGradient: heroGradient ?? this.heroGradient,
+      bandColor: bandColor ?? this.bandColor,
+      bandBorder: bandBorder ?? this.bandBorder,
       cardBorder: cardBorder ?? this.cardBorder,
       cardShadow: cardShadow ?? this.cardShadow,
       softShadow: softShadow ?? this.softShadow,
@@ -130,6 +138,8 @@ class AikatsuTheme extends ThemeExtension<AikatsuTheme> {
       sakuraGlow: Color.lerp(sakuraGlow, other.sakuraGlow, t) ?? sakuraGlow,
       sakuraGradient: LinearGradient.lerp(sakuraGradient, other.sakuraGradient, t) ?? sakuraGradient,
       heroGradient: LinearGradient.lerp(heroGradient, other.heroGradient, t) ?? heroGradient,
+      bandColor: Color.lerp(bandColor, other.bandColor, t) ?? bandColor,
+      bandBorder: BorderSide.lerp(bandBorder, other.bandBorder, t),
       cardBorder: BorderSide.lerp(cardBorder, other.cardBorder, t),
       cardShadow: BoxShadow.lerpList(cardShadow, other.cardShadow, t) ?? cardShadow,
       softShadow: BoxShadow.lerpList(softShadow, other.softShadow, t) ?? softShadow,
@@ -150,6 +160,8 @@ ThemeData buildTheme(Brightness brightness) {
   final cardRadius = BorderRadius.circular(20);
   final pillRadius = BorderRadius.circular(999);
   final cardBorder = BorderSide(color: scheme.outlineVariant.withValues(alpha: isDark ? 0.45 : 0.6), width: 1);
+  final bandColor = Color.alphaBlend(scheme.secondaryContainer.withValues(alpha: isDark ? 0.36 : 0.46), scheme.surfaceContainer).withValues(alpha: 0.8);
+  final bandBorder = BorderSide(color: scheme.primary.withValues(alpha: isDark ? 0.24 : 0.2), width: 1);
 
   final cardShadow = [
     BoxShadow(
@@ -181,6 +193,8 @@ ThemeData buildTheme(Brightness brightness) {
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
     ),
+    bandColor: bandColor,
+    bandBorder: bandBorder,
     cardBorder: cardBorder,
     cardShadow: cardShadow,
     softShadow: softShadow,
@@ -196,14 +210,14 @@ ThemeData buildTheme(Brightness brightness) {
     extensions: [customTheme],
 
     cardTheme: CardThemeData(
-      color: scheme.surfaceContainer,
+      color: scheme.surfaceContainer.withValues(alpha: 0.75),
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: cardRadius, side: cardBorder),
       margin: EdgeInsets.zero,
     ),
 
     appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       centerTitle: false,

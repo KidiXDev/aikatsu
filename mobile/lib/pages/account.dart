@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 /// Sync's sign-in page; true once signed in.
@@ -98,100 +99,140 @@ class _AccountPageState extends State<AccountPage> {
     final t = Theme.of(context);
     final c = t.colorScheme;
 
-    return Scaffold(
-      appBar: AppBar(),
-      body: SafeArea(
-        top: false,
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: AutofillGroup(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(child: SakuraBlossom(size: 56, petalColor: c.primary, centerColor: c.secondary)),
-                    const SizedBox(height: 20),
-                    Text(
-                      _create ? 'はじめまして · HELLO' : 'おかえり · WELCOME',
-                      textAlign: TextAlign.center,
-                      style: t.textTheme.labelMedium?.copyWith(color: c.primary, fontWeight: FontWeight.w700, letterSpacing: 0.8),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _create ? 'Create account' : 'Sign in',
-                      textAlign: TextAlign.center,
-                      style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.2),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Sync history and settings across devices.',
-                      textAlign: TextAlign.center,
-                      style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant, height: 1.4),
-                    ),
-                    const SizedBox(height: 28),
-                    _field(_user, 'Username', last: false, hints: const [AutofillHints.username]),
-                    const SizedBox(height: 12),
-                    _field(
-                      _password,
-                      'Password',
-                      secret: 0,
-                      last: !_create,
-                      hints: [_create ? AutofillHints.newPassword : AutofillHints.password],
-                    ),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topCenter,
-                      child: _create
-                          ? Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: _field(
-                                _repeat,
-                                'Confirm password',
-                                secret: 1,
-                                last: true,
-                                error: mismatched(_password.text, _repeat.text) ? "Passwords don't match" : null,
-                                hints: const [AutofillHints.newPassword],
-                              ),
-                            )
-                          : const SizedBox(width: double.infinity),
-                    ),
-                    if (_error.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+    final aikatsu = context.aikatsu;
+
+    return Ambient(
+      child: Scaffold(
+          backgroundColor: Colors.transparent,
+        appBar: AppBar(),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const SakuraBackdrop(blossomSize: 148, opacity: 0.75),
+            const SakuraFall(count: 6),
+            SafeArea(
+              top: false,
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: c.surfaceContainer,
+                        borderRadius: BorderRadius.circular(26),
+                        border: Border.fromBorderSide(aikatsu.bandBorder),
+                        boxShadow: aikatsu.cardShadow,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
                         children: [
-                          Icon(Icons.error_outline_rounded, size: 18, color: c.error),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(_error, style: t.textTheme.bodyMedium?.copyWith(color: c.error))),
+                          const Positioned.fill(child: SakuraBackdrop(blossomSize: 108, opacity: 0.6)),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 26, 22, 18),
+                            child: AutofillGroup(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Center(
+                                    child: ScallopBadge(
+                                      size: 74,
+                                      lobes: 8,
+                                      color: c.primaryContainer,
+                                      borderColor: c.primary.withValues(alpha: 0.35),
+                                      child: SakuraBlossom(size: 40, petalColor: c.primary, centerColor: c.tertiary),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  Text(
+                                    _create ? 'Create account' : 'Sign in',
+                                    textAlign: TextAlign.center,
+                                    style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.2),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Sync history and settings across devices.',
+                                    textAlign: TextAlign.center,
+                                    style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant, height: 1.4),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Center(
+                                    child: PillBadge(
+                                      label: _create ? 'はじめまして' : 'おかえり',
+                                      color: c.onPrimaryContainer,
+                                      backgroundColor: c.primaryContainer,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 24),
+                                  _field(_user, 'Username', last: false, hints: const [AutofillHints.username]),
+                                  const SizedBox(height: 12),
+                                  _field(
+                                    _password,
+                                    'Password',
+                                    secret: 0,
+                                    last: !_create,
+                                    hints: [_create ? AutofillHints.newPassword : AutofillHints.password],
+                                  ),
+                                  AnimatedSize(
+                                    duration: const Duration(milliseconds: 220),
+                                    curve: Curves.easeOutCubic,
+                                    alignment: Alignment.topCenter,
+                                    child: _create
+                                        ? Padding(
+                                            padding: const EdgeInsets.only(top: 12),
+                                            child: _field(
+                                              _repeat,
+                                              'Confirm password',
+                                              secret: 1,
+                                              last: true,
+                                              error: mismatched(_password.text, _repeat.text) ? "Passwords don't match" : null,
+                                              hints: const [AutofillHints.newPassword],
+                                            ),
+                                          )
+                                        : const SizedBox(width: double.infinity),
+                                  ),
+                                  if (_error.isNotEmpty) ...[
+                                    const SizedBox(height: 14),
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(Icons.error_outline_rounded, size: 18, color: c.error),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: Text(_error, style: t.textTheme.bodyMedium?.copyWith(color: c.error))),
+                                      ],
+                                    ),
+                                  ],
+                                  const SizedBox(height: 24),
+                                  PillButton(
+                                    icon: _create ? Icons.person_add_rounded : Icons.login_rounded,
+                                    label: _busy ? 'Please wait…' : (_create ? 'Create account' : 'Sign in'),
+                                    filled: true,
+                                    onTap: _ready ? _submit : null,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    alignment: WrapAlignment.center,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        _create ? 'Have an account?' : 'New here?',
+                                        style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant),
+                                      ),
+                                      TextButton(onPressed: _busy ? null : _switch, child: Text(_create ? 'Sign in' : 'Create account')),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ),
-                    ],
-                    const SizedBox(height: 24),
-                    PillButton(
-                      icon: _create ? Icons.person_add_rounded : Icons.login_rounded,
-                      label: _busy ? 'Please wait…' : (_create ? 'Create account' : 'Sign in'),
-                      filled: true,
-                      onTap: _ready ? _submit : null,
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          _create ? 'Have an account?' : 'New here?',
-                          style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant),
-                        ),
-                        TextButton(onPressed: _busy ? null : _switch, child: Text(_create ? 'Sign in' : 'Create account')),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );

@@ -13,6 +13,9 @@ class HomePage extends StatefulWidget {
   /// Switches to Search; a non-empty query also runs it.
   final ValueChanged<String> onSearch;
 
+  /// The featured show's cover, which tints the Home background.
+  static final art = ValueNotifier('');
+
   @override
   State<HomePage> createState() => _HomePageState();
 }
@@ -87,52 +90,50 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             sliver: SliverToBoxAdapter(child: _heroBanner(context)),
           ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            sliver: SliverToBoxAdapter(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    // Animated pill segment for Continue / Recent
-                    HistorySegmentedControl(
-                      recent: _recent,
-                      continueCount: _continuing.length,
-                      recentCount: _series.length,
-                      onChanged: (isRecent) => setState(() => _recent = isRecent),
-                    ),
-                    const SizedBox(width: 10),
-                    // Autoplay pill switch
-                    FilterChip(
-                      avatar: Icon(_autoplay ? Icons.bolt_rounded : Icons.pause_circle_outline_rounded, size: 16),
-                      label: const Text('Autoplay'),
-                      selected: _autoplay,
-                      showCheckmark: false,
-                      onSelected: (v) {
-                        Api.setSetting('autoplay', v);
-                        setState(() => _autoplay = v);
+          SliverToBoxAdapter(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Row(
+                children: [
+                  // Animated pill segment for Continue / Recent
+                  HistorySegmentedControl(
+                    recent: _recent,
+                    continueCount: _continuing.length,
+                    recentCount: _series.length,
+                    onChanged: (isRecent) => setState(() => _recent = isRecent),
+                  ),
+                  const SizedBox(width: 10),
+                  // Autoplay pill switch
+                  FilterChip(
+                    avatar: Icon(_autoplay ? Icons.bolt_rounded : Icons.pause_circle_outline_rounded, size: 16),
+                    label: const Text('Autoplay'),
+                    selected: _autoplay,
+                    showCheckmark: false,
+                    onSelected: (v) {
+                      Api.setSetting('autoplay', v);
+                      setState(() => _autoplay = v);
+                    },
+                  ),
+                  if (_series.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      icon: const Icon(Icons.delete_sweep_rounded, size: 18),
+                      label: const Text('Clear all'),
+                      onPressed: () async {
+                        if (await confirm(
+                          context,
+                          'Clear all history?',
+                          "Every series and its progress will be removed. This can't be undone.",
+                          'Clear all',
+                        )) {
+                          Api.get('clearHistory');
+                          _refresh();
+                        }
                       },
                     ),
-                    if (_series.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      TextButton.icon(
-                        icon: const Icon(Icons.delete_sweep_rounded, size: 18),
-                        label: const Text('Clear all'),
-                        onPressed: () async {
-                          if (await confirm(
-                            context,
-                            'Clear all history?',
-                            "Every series and its progress will be removed. This can't be undone.",
-                            'Clear all',
-                          )) {
-                            Api.get('clearHistory');
-                            _refresh();
-                          }
-                        },
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
             ),
           ),
@@ -238,6 +239,8 @@ class _HomePageState extends State<HomePage> {
     final banner = text([meta?['banner'], meta?['cover'], hero?['cover']]);
     final genres = (meta?['genres'] as List?)?.take(3).join(' · ') ?? '';
     final r = BorderRadius.circular(24);
+    final poster = text([meta?['cover'], hero?['cover']]);
+    WidgetsBinding.instance.addPostFrameCallback((_) => HomePage.art.value = poster);
 
     return Container(
       decoration: BoxDecoration(
@@ -331,13 +334,17 @@ class _HomePageState extends State<HomePage> {
                                 children: [
                                   Icon(hero != null ? Icons.play_arrow_rounded : Icons.search_rounded, size: 18, color: c.onPrimary),
                                   const SizedBox(width: 6),
-                                  Text(
-                                    hero != null ? 'Continue  ·  Ep ${hero['continue_episode']}' : 'Find something to watch',
-                                    style: TextStyle(
-                                      fontFamily: 'GoogleSansFlex',
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                      color: c.onPrimary,
+                                  Flexible(
+                                    child: Text(
+                                      hero != null ? 'Continue  ·  Ep ${hero['continue_episode']}' : 'Find something to watch',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'GoogleSansFlex',
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                        color: c.onPrimary,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -399,6 +406,7 @@ Future<void> showDiscoverInfo(BuildContext context, DiscoverItem item, ValueChan
     builder: (context) {
       final t = Theme.of(context);
       final c = t.colorScheme;
+      final aikatsu = context.aikatsu;
       return ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         child: SingleChildScrollView(
@@ -407,49 +415,69 @@ Future<void> showDiscoverInfo(BuildContext context, DiscoverItem item, ValueChan
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 14,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: 100, height: 146, child: Cover(text([m['cover']]), radius: 16)),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: aikatsu.bandColor,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.fromBorderSide(aikatsu.bandBorder),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  children: [
+                    const Positioned.fill(child: SakuraBackdrop(blossomSize: 96)),
+                    Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 6,
                       children: [
-                        Text(
-                          title,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        if (text([m['title_romaji']]) != title || text([m['title_native']]).isNotEmpty)
-                          Text(
-                            [m['title_romaji'], m['title_native']].where((s) => text([s]).isNotEmpty && s != title).join('  ·  '),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
+                        SizedBox(width: 96, height: 142, child: Cover(text([m['cover']]), radius: 14)),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 6,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              if (text([m['title_romaji']]) != title || text([m['title_native']]).isNotEmpty)
+                                Text(
+                                  [m['title_romaji'], m['title_native']].where((s) => text([s]).isNotEmpty && s != title).join('  ·  '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
+                                ),
+                              if (item.note.isNotEmpty)
+                                PillBadge(
+                                  icon: Icons.schedule_rounded,
+                                  label: item.note,
+                                  color: c.onPrimaryContainer,
+                                  backgroundColor: c.primaryContainer,
+                                ),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  if (toInt(m['score']) > 0)
+                                    PillBadge(
+                                      label: '★ ${(toInt(m['score']) / 10).toStringAsFixed(1)}',
+                                      color: c.onTertiaryContainer,
+                                      backgroundColor: c.tertiaryContainer,
+                                    ),
+                                  if (toInt(m['year']) > 0) PillBadge(label: '${m['year']}', icon: Icons.calendar_month_rounded),
+                                  if (toInt(m['episodes']) > 0) PillBadge(label: '${m['episodes']} eps', icon: Icons.video_library_rounded),
+                                  if (text([m['status']]).isNotEmpty) PillBadge(label: prettyEnum('${m['status']}')),
+                                ],
+                              ),
+                            ],
                           ),
-                        if (item.note.isNotEmpty)
-                          Text(
-                            item.note,
-                            style: t.textTheme.labelLarge?.copyWith(color: c.primary, fontWeight: FontWeight.w700),
-                          ),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            if (toInt(m['score']) > 0)
-                              PillBadge(label: '★ ${(toInt(m['score']) / 10).toStringAsFixed(1)}', color: c.tertiary),
-                            if (toInt(m['year']) > 0) PillBadge(label: '${m['year']}', icon: Icons.calendar_month_rounded),
-                            if (toInt(m['episodes']) > 0) PillBadge(label: '${m['episodes']} eps', icon: Icons.video_library_rounded),
-                            if (text([m['status']]).isNotEmpty) PillBadge(label: '${m['status']}'.replaceAll('_', ' ').toLowerCase()),
-                          ],
                         ),
                       ],
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               if ((m['genres'] as List).isNotEmpty)
                 Wrap(spacing: 6, runSpacing: 6, children: [for (final g in m['genres'] as List) PillBadge(label: '$g')]),
@@ -494,18 +522,64 @@ class _DiscoverRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+            padding: const EdgeInsets.fromLTRB(18, 22, 16, 12),
             child: Row(
-              spacing: 8,
+              spacing: 10,
               children: [
-                Icon(icon, size: 20, color: c.primary),
-                Expanded(child: Text(title, style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+                SquircleBadge(
+                  size: 32,
+                  radius: 10,
+                  color: c.secondaryContainer,
+                  child: Icon(icon, size: 17, color: c.onSecondaryContainer),
+                ),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: c.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: c.outlineVariant.withValues(alpha: 0.45), width: 0.75),
+                  ),
+                  child: Text(
+                    '${items.length}',
+                    style: t.textTheme.labelSmall?.copyWith(color: c.onSurfaceVariant, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const Spacer(),
                 if (onMore != null)
-                  TextButton.icon(
-                    icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                    label: const Text('Schedule'),
-                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                    onPressed: onMore,
+                  BouncyTap(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: onMore,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: c.primaryContainer,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.calendar_month_rounded, size: 15, color: c.onPrimaryContainer),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Schedule',
+                            style: TextStyle(
+                              fontFamily: 'GoogleSansFlex',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: c.onPrimaryContainer,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
               ],
             ),

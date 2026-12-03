@@ -195,30 +195,49 @@ class _ShellState extends State<Shell> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _go(0);
       },
-      child: Scaffold(
-        extendBody: true,
-        body: SafeArea(
-          bottom: false,
-          child: IndexedStack(
-            index: _tab,
-            children: [
-              HomePage(
-                onSearch: (q) {
-                  _go(1);
-                  if (q.isNotEmpty) _searchKey.currentState?.search(q);
-                },
-              ),
-              SearchPage(key: _searchKey),
-              const LibraryPage(),
-              const DownloadsPage(),
-              const SettingsPage(),
-            ],
+      child: ValueListenableBuilder(
+        valueListenable: HomePage.art,
+        builder: (context, art, child) => Ambient(colors: _tabColors(Theme.of(context).colorScheme, _tab), image: _tab == 0 ? art : '', child: child!),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          extendBody: true,
+          body: SafeArea(
+            bottom: false,
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                HomePage(
+                  onSearch: (q) {
+                    _go(1);
+                    if (q.isNotEmpty) _searchKey.currentState?.search(q);
+                  },
+                ),
+                SearchPage(key: _searchKey),
+                const LibraryPage(),
+                const DownloadsPage(),
+                const SettingsPage(),
+              ],
+            ),
           ),
+          bottomNavigationBar: _WarmCapsuleNavBar(selectedIndex: _tab, onSelected: _go),
         ),
-        bottomNavigationBar: _WarmCapsuleNavBar(selectedIndex: _tab, onSelected: _go),
       ),
     );
   }
+}
+
+List<Color> _tabColors(ColorScheme c, int tab) {
+  final dark = c.brightness == Brightness.dark;
+  final sky = dark ? const Color(0xff8ccfff) : const Color(0xff2f7fc1);
+  final mint = dark ? const Color(0xff7fdc9b) : const Color(0xff1f8a4c);
+  final peach = dark ? const Color(0xffffb38a) : const Color(0xffd0632a);
+  return switch (tab) {
+    0 => [c.primary, peach, c.tertiary],
+    1 => [c.tertiary, sky, c.primary],
+    2 => [c.secondary, c.tertiary, peach],
+    3 => [mint, sky, c.tertiary],
+    _ => [peach, c.secondary, sky],
+  };
 }
 
 /// A bespoke warm Japanese anime navigation capsule.
@@ -244,22 +263,52 @@ class _WarmCapsuleNavBar extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset > 0 ? bottomInset + 4 : 14),
-      child: Container(
-        height: 64,
-        decoration: BoxDecoration(
-          color: c.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: c.outlineVariant.withValues(alpha: 0.55), width: 1),
-          boxShadow: aikatsu.cardShadow,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            for (var i = 0; i < _items.length; i++)
-              _NavItem(index: i, item: _items[i], selected: selectedIndex == i, onTap: () => onSelected(i)),
-          ],
+      padding: EdgeInsets.fromLTRB(14, 0, 14, bottomInset > 0 ? bottomInset + 4 : 14),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Container(
+            height: 64,
+            decoration: BoxDecoration(
+              color: c.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: c.primary.withValues(alpha: 0.22), width: 1),
+              boxShadow: aikatsu.cardShadow,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Subtle tonal petal arcs tucked at the edges of the dock
+                Positioned(
+                  right: -18,
+                  top: -22,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: c.primary.withValues(alpha: 0.06),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      for (var i = 0; i < _items.length; i++)
+                        _NavItem(index: i, item: _items[i], selected: selectedIndex == i, onTap: () => onSelected(i)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -277,28 +326,50 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
+    final aikatsu = context.aikatsu;
 
     return BouncyTap(
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
-      child: AnimatedContainer(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: selected ? 1 : 0),
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
-        padding: EdgeInsets.symmetric(horizontal: selected ? 16 : 10, vertical: 8), // 5 items fit 360 dp
-        decoration: BoxDecoration(color: selected ? c.primary : Colors.transparent, borderRadius: BorderRadius.circular(999)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(selected ? item.activeIcon : item.icon, size: 22, color: selected ? c.onPrimary : c.onSurfaceVariant),
-            if (selected) ...[
-              const SizedBox(width: 8),
-              Text(
-                item.label,
-                style: TextStyle(fontFamily: 'GoogleSansFlex', fontWeight: FontWeight.w700, fontSize: 13, color: c.onPrimary),
-              ),
-            ],
-          ],
-        ),
+        builder: (context, t, _) {
+          final fg = t > 0.5 ? c.onPrimary : c.onSurfaceVariant;
+          return Container(
+            padding: EdgeInsets.symmetric(horizontal: 10 + 5 * t, vertical: 8), // 5 items fit 360 dp
+            decoration: BoxDecoration(
+              gradient: aikatsu.sakuraGradient.scale(t),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: [
+                for (final s in aikatsu.softShadow)
+                  BoxShadow(color: s.color.withValues(alpha: s.color.a * t), offset: s.offset, blurRadius: s.blurRadius, spreadRadius: s.spreadRadius),
+              ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(t > 0.5 ? item.activeIcon : item.icon, size: 21, color: fg),
+                ClipRect(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: t,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 7),
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(fontFamily: 'GoogleSansFlex', fontWeight: FontWeight.w700, fontSize: 13, color: fg),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

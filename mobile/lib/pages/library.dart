@@ -123,7 +123,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
     final total = _series.fold<num>(0, (sum, s) => sum + toInt(s['size']));
     final shown = _recent ? _history : _continuing;
     final folders = _local['folders'] as List;
@@ -131,6 +130,12 @@ class _LibraryPageState extends State<LibraryPage> {
     final statuses = [for (final s in watchStatuses) if (_watchlist.any((w) => w['status'] == s.$1)) s];
     final status = statuses.any((s) => s.$1 == _watchTab) ? _watchTab : statuses.firstOrNull?.$1;
     final listed = _watchlist.where((w) => w['status'] == status).toList();
+    final unreachable = (_local['unreachable'] as List?) ?? const [];
+    final summaryParts = [
+      if (local.isNotEmpty) '${local.length} local',
+      if (_watchlist.isNotEmpty) '${_watchlist.length} watchlist',
+      if (_series.isNotEmpty) '${_series.length} saved',
+    ];
     return RefreshIndicator(
       onRefresh: () async {
         _reload();
@@ -141,86 +146,101 @@ class _LibraryPageState extends State<LibraryPage> {
         }
       },
       child: CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 16, 4),
-          sliver: SliverToBoxAdapter(
-            child: Row(
-              children: [
-                Expanded(child: Text('Library', style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700))),
-                FilledButton.tonalIcon(
-                  icon: const Icon(Icons.create_new_folder_rounded),
-                  label: const Text('Add folder'),
-                  onPressed: () async {
-                    if (await _addFolder()) _loadLocal();
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (_history.isNotEmpty) ...[
-          sectionHeader(context, 'Continue watching', Icons.history_rounded),
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
             sliver: SliverToBoxAdapter(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: HistorySegmentedControl(
-                  recent: _recent,
-                  continueCount: _continuing.length,
-                  recentCount: _history.length,
-                  onChanged: (isRecent) => setState(() => _recent = isRecent),
-                ),
-              ),
-            ),
-          ),
-          if (shown.isEmpty)
-            const SliverToBoxAdapter(child: EmptyState(face: '٩(◕‿◕｡)۶', title: 'All caught up!', message: 'Check Recent to rewatch.'))
-          else
-            _grid(shown.length, (i) => HistoryCard(shown[i] as Map<String, dynamic>)),
-        ],
-        if (_watchlist.isNotEmpty) ...[
-          sectionHeader(context, 'Watchlist', Icons.bookmark_rounded),
-          SliverToBoxAdapter(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: [
-                  for (final (value, label, icon) in statuses)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        avatar: Icon(icon, size: 18),
-                        label: Text('$label  ${_watchlist.where((w) => w['status'] == value).length}'),
-                        selected: value == status,
-                        showCheckmark: false,
-                        onSelected: (_) => setState(() => _watchTab = value),
-                      ),
+              child: StateBand(
+                icon: Icons.video_library_rounded,
+                title: 'Library',
+                active: summaryParts.isNotEmpty,
+                subtitle: summaryParts.isNotEmpty ? summaryParts.join('  ·  ') : 'Your anime collection',
+                statusLine: unreachable.isNotEmpty
+                    ? "Can't reach ${unreachable.join(', ')}"
+                    : folders.isNotEmpty
+                    ? 'Watching ${folders.length} folder${folders.length == 1 ? '' : 's'}'
+                    : '',
+                statusError: unreachable.isNotEmpty,
+                actions: [
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.create_new_folder_rounded, size: 18),
+                    label: const Text('Add folder'),
+                    onPressed: () async {
+                      if (await _addFolder()) _loadLocal();
+                    },
+                  ),
+                  if (folders.isNotEmpty)
+                    TextButton.icon(
+                      icon: const Icon(Icons.folder_open_rounded, size: 18),
+                      label: const Text('Manage folders'),
+                      onPressed: _manageFolders,
                     ),
                 ],
               ),
             ),
           ),
-          _grid(listed.length, (i) {
-            final w = listed[i] as Map<String, dynamic>;
-            return PosterCard(
-              title: text([w['title']]),
-              image: text([w['cover']]),
-              subtitle: toInt(w['total_episodes']) > 0 ? '${w['total_episodes']} episodes' : '',
-              onTap: () => openAnime(context, watchedAnime(w)),
-            );
-          }),
-        ],
-        sectionHeader(
-          context,
-          'Your folders',
-          Icons.folder_rounded,
-          subtitle: (_local['unreachable'] as List?)?.isNotEmpty ?? false ? "Can't reach ${(_local['unreachable'] as List).join(', ')}" : '',
-          action: folders.isEmpty ? null : TextButton(onPressed: _manageFolders, child: const Text('Manage')),
-        ),
+          if (_history.isNotEmpty) ...[
+            sectionHeader(context, 'Continue watching', Icons.history_rounded, count: shown.length),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              sliver: SliverToBoxAdapter(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: HistorySegmentedControl(
+                    recent: _recent,
+                    continueCount: _continuing.length,
+                    recentCount: _history.length,
+                    onChanged: (isRecent) => setState(() => _recent = isRecent),
+                  ),
+                ),
+              ),
+            ),
+            if (shown.isEmpty)
+              const SliverToBoxAdapter(child: EmptyState(face: '٩(◕‿◕｡)۶', title: 'All caught up!', message: 'Check Recent to rewatch.'))
+            else
+              _grid(shown.length, (i) => HistoryCard(shown[i] as Map<String, dynamic>)),
+          ],
+          if (_watchlist.isNotEmpty) ...[
+            sectionHeader(context, 'Watchlist', Icons.bookmark_rounded, count: _watchlist.length),
+            SliverToBoxAdapter(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    for (final (value, label, icon) in statuses)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          avatar: Icon(icon, size: 18),
+                          label: Text('$label  ${_watchlist.where((w) => w['status'] == value).length}'),
+                          selected: value == status,
+                          showCheckmark: false,
+                          onSelected: (_) => setState(() => _watchTab = value),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            _grid(listed.length, (i) {
+              final w = listed[i] as Map<String, dynamic>;
+              return PosterCard(
+                title: text([w['title']]),
+                image: text([w['cover']]),
+                subtitle: toInt(w['total_episodes']) > 0 ? '${w['total_episodes']} episodes' : '',
+                onTap: () => openAnime(context, watchedAnime(w)),
+              );
+            }),
+          ],
+          sectionHeader(
+            context,
+            'Your folders',
+            Icons.folder_rounded,
+            count: local.isEmpty ? null : local.length,
+            action: folders.isEmpty ? null : TextButton(onPressed: _manageFolders, child: const Text('Manage')),
+          ),
         if (folders.isEmpty && local.isEmpty)
           const SliverToBoxAdapter(
             child: EmptyState(
@@ -258,7 +278,7 @@ class _LibraryPageState extends State<LibraryPage> {
             );
           }),
         if (_series.isNotEmpty) ...[
-          sectionHeader(context, 'Downloaded', Icons.download_done_rounded, subtitle: '${_series.length} anime  ·  ${formatBytes(total)}'),
+          sectionHeader(context, 'Downloaded', Icons.download_done_rounded, count: _series.length, subtitle: formatBytes(total)),
           _grid(_series.length, (i) {
             final s = _series[i] as Map<String, dynamic>;
             final count = (s['episodes'] as List).length;
@@ -325,65 +345,74 @@ class _FoldersPageState extends State<_FoldersPage> {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Folders'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton.tonalIcon(
-              onPressed: () async {
-                if (await _addFolder()) _load();
-              },
-              icon: const Icon(Icons.create_new_folder_rounded),
-              label: const Text('Add'),
+    return Ambient(
+      child: Scaffold(
+          backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('Folders'),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: FilledButton.tonalIcon(
+                onPressed: () async {
+                  if (await _addFolder()) _load();
+                },
+                icon: const Icon(Icons.create_new_folder_rounded),
+                label: const Text('Add'),
+              ),
             ),
-          ),
-        ],
-      ),
-      body: _folders.isEmpty
-          ? const EmptyState(face: '( ˘▽˘)っ♨', title: 'No folders yet')
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                for (final f in _folders.cast<Map<String, dynamic>>())
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Material(
-                      color: c.surfaceContainer,
-                      clipBehavior: Clip.antiAlias,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(22),
-                        side: BorderSide(color: c.outlineVariant.withValues(alpha: 0.5)),
-                      ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-                        leading: Icon(
-                          f['available'] == true ? Icons.folder_rounded : Icons.folder_off_rounded,
-                          color: f['available'] == true ? c.primary : c.error,
+          ],
+        ),
+        body: _folders.isEmpty
+            ? const EmptyState(face: '( ˘▽˘)っ♨', title: 'No folders yet')
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  for (final f in _folders.cast<Map<String, dynamic>>())
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Material(
+                        color: c.surfaceContainer,
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(22),
+                          side: BorderSide(color: c.outlineVariant.withValues(alpha: 0.5)),
                         ),
-                        title: Text(
-                          (f['path'] as String).split(RegExp(r'[\\/]')).lastWhere((p) => p.isNotEmpty, orElse: () => f['path']),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          '${f['available'] != true ? 'Not connected' : toInt(f['anime']) > 0 ? '${f['anime']} anime' : 'No videos'}  ·  ${f['path']}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: TextButton(
-                          style: TextButton.styleFrom(foregroundColor: c.error),
-                          onPressed: () async {
-                            if (await _removeFolder(context, f)) _load();
-                          },
-                          child: const Text('Remove'),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                          leading: SquircleBadge(
+                            size: 40,
+                            radius: 12,
+                            color: f['available'] == true ? c.primaryContainer : c.errorContainer,
+                            child: Icon(
+                              f['available'] == true ? Icons.folder_rounded : Icons.folder_off_rounded,
+                              size: 20,
+                              color: f['available'] == true ? c.onPrimaryContainer : c.onErrorContainer,
+                            ),
+                          ),
+                          title: Text(
+                            (f['path'] as String).split(RegExp(r'[\\/]')).lastWhere((p) => p.isNotEmpty, orElse: () => f['path']),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            '${f['available'] != true ? 'Not connected' : toInt(f['anime']) > 0 ? '${f['anime']} anime' : 'No videos'}  ·  ${f['path']}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: TextButton(
+                            style: TextButton.styleFrom(foregroundColor: c.error),
+                            onPressed: () async {
+                              if (await _removeFolder(context, f)) _load();
+                            },
+                            child: const Text('Remove'),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
 }
@@ -657,72 +686,91 @@ class _LibrarySeriesPageState extends State<LibrarySeriesPage> {
     final next = d.continueIndex;
     final started = d.progress.isNotEmpty;
     final source = Api.sourceName(_series['source']);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [IconButton(tooltip: 'Delete all', icon: const Icon(Icons.delete_sweep_rounded), onPressed: _deleteAll)],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 104, height: 152, child: Cover(d.cover, radius: 16)),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 8,
-                  children: [
-                    Text(
-                      d.title,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        PillBadge(label: source, icon: Icons.public_rounded),
-                        PillBadge(label: eps.length == 1 ? '1 episode' : '${eps.length} episodes', icon: Icons.download_done_rounded),
-                        PillBadge(label: formatBytes(toInt(_series['size']))),
-                      ],
-                    ),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text('${started ? 'Continue' : 'Play'}  ·  Ep ${eps[next]['num']}'),
-                      onPressed: () => _play(next),
-                    ),
-                  ],
+    final aikatsu = context.aikatsu;
+    return Ambient(
+      child: Scaffold(
+          backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [IconButton(tooltip: 'Delete all', icon: const Icon(Icons.delete_sweep_rounded), onPressed: _deleteAll)],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: aikatsu.bandColor,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.fromBorderSide(aikatsu.bandBorder),
+                boxShadow: aikatsu.softShadow,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  const Positioned.fill(child: SakuraBackdrop(blossomSize: 108)),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(width: 104, height: 152, child: Cover(d.cover, radius: 16)),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 8,
+                          children: [
+                            Text(
+                              d.title,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                PillBadge(label: source, icon: Icons.public_rounded),
+                                PillBadge(label: eps.length == 1 ? '1 episode' : '${eps.length} episodes', icon: Icons.download_done_rounded),
+                                PillBadge(label: formatBytes(toInt(_series['size']))),
+                              ],
+                            ),
+                            FilledButton.icon(
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: Text('${started ? 'Continue' : 'Play'}  ·  Ep ${eps[next]['num']}'),
+                              onPressed: () => _play(next),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (_series['series_url'] != '')
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.travel_explore_rounded),
+                  label: Text('More episodes on $source'),
+                  onPressed: () => openAnime(context, d.anime),
                 ),
               ),
-            ],
-          ),
-          if (_series['series_url'] != '')
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: const Icon(Icons.travel_explore_rounded),
-                label: Text('More episodes on $source'),
-                onPressed: () => openAnime(context, d.anime),
+            const SizedBox(height: 8),
+            for (var i = 0; i < eps.length; i++) ...[
+              EpisodeTile(
+                num: eps[i]['num'],
+                title: d.episodeTitle(eps[i]),
+                record: d.progress[eps[i]['num']],
+                current: started && i == next,
+                downloaded: true,
+                onTap: () => _play(i),
+                onLongPress: () => _episodeMenu(i),
               ),
-            ),
-          const SizedBox(height: 8),
-          for (var i = 0; i < eps.length; i++) ...[
-            EpisodeTile(
-              num: eps[i]['num'],
-              title: d.episodeTitle(eps[i]),
-              record: d.progress[eps[i]['num']],
-              current: started && i == next,
-              downloaded: true,
-              onTap: () => _play(i),
-              onLongPress: () => _episodeMenu(i),
-            ),
-            const SizedBox(height: 10),
+              const SizedBox(height: 10),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
