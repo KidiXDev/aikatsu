@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui';
 import 'dart:ui' as ui show Image;
 
@@ -464,7 +466,26 @@ class Ambient extends StatefulWidget {
 
 class _AmbientState extends State<Ambient> {
   static final _known = <(String, Brightness), List<Color>>{};
+  static ui.Image? _grain;
   List<Color>? _art;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_grain == null) _makeGrain().then((g) => mounted ? setState(() => _grain = g) : _grain = g);
+  }
+
+  /// Faint gradients band into rings on 8-bit screens; a fixed grain over them hides the steps.
+  static Future<ui.Image> _makeGrain() {
+    final rnd = math.Random(7), px = Uint8List(64 * 64 * 4);
+    for (var i = 0; i < px.length; i += 4) {
+      px.fillRange(i, i + 3, rnd.nextInt(256));
+      px[i + 3] = 255;
+    }
+    final done = Completer<ui.Image>();
+    decodeImageFromPixels(px, 64, 64, PixelFormat.rgba8888, done.complete);
+    return done.future;
+  }
   (String, Brightness)? _artFor;
 
   @override
@@ -518,10 +539,32 @@ class _AmbientState extends State<Ambient> {
             ),
           ),
         ),
+        if (_grain case final grain?)
+          IgnorePointer(
+            child: RepaintBoundary(child: CustomPaint(painter: _GrainPainter(grain, MediaQuery.devicePixelRatioOf(context)), size: Size.infinite)),
+          ),
         widget.child,
       ],
     );
   }
+}
+
+class _GrainPainter extends CustomPainter {
+  const _GrainPainter(this.grain, this.pixelRatio);
+
+  final ui.Image grain;
+  final double pixelRatio;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Offset.zero & size,
+    Paint()
+      ..color = const Color(0x05000000)
+      ..shader = ImageShader(grain, TileMode.repeated, TileMode.repeated, Matrix4.diagonal3Values(1 / pixelRatio, 1 / pixelRatio, 1).storage),
+  );
+
+  @override
+  bool shouldRepaint(_GrainPainter old) => old.grain != grain || old.pixelRatio != pixelRatio;
 }
 
 class _AmbientPainter extends CustomPainter {
