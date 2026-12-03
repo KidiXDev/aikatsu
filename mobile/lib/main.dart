@@ -15,7 +15,6 @@ import 'pages/onboarding.dart';
 import 'pages/search.dart';
 import 'pages/settings.dart';
 import 'party.dart';
-import 'splash.dart';
 import 'src/rust/frb_generated.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -79,12 +78,10 @@ class _AikatsuAppState extends State<AikatsuApp> {
     themeMode: _theme,
     navigatorObservers: [_DismissKeyboardObserver()],
     // Taps that no widget claims (empty space, text) drop the focus and with it the keyboard.
-    builder: (context, child) => Splash(
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: dismissKeyboard,
-        child: child,
-      ),
+    builder: (context, child) => GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: dismissKeyboard,
+      child: child,
     ),
     home: AnimatedSwitcher(
       duration: const Duration(milliseconds: 450),
