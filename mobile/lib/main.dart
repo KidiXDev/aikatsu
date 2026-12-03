@@ -38,6 +38,7 @@ Future<void> main() async {
   }
   await DownloadNotifications.init();
   await EpisodeNotifications.init();
+  ReleaseAlerts.init(data.path, '${videos.path}/Anime');
   await PartyLinks.init();
   runApp(const AikatsuApp());
 }

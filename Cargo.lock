@@ -99,6 +99,7 @@ dependencies = [
  "aikatsu-core",
  "anyhow",
  "flutter_rust_bridge",
+ "jni",
  "serde_json",
  "tracing",
 ]

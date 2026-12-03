@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'episode_notifications.dart';
 import 'pages/account.dart';
 import 'pages/anime.dart';
 import 'widgets.dart';
@@ -15,9 +16,19 @@ abstract final class PartyLinks {
 
   static Future<void> init() async {
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'open') opened.value = call.arguments as String?;
+      if (call.method == 'open') _route(call.arguments as String?);
     });
-    opened.value = await _channel.invokeMethod<String>('initial');
+    _route(await _channel.invokeMethod<String>('initial'));
+  }
+
+  /// A tapped release alert (android/…/ReleaseWorker.kt) opens its show like an airing alert.
+  static void _route(String? link) {
+    final uri = link == null ? null : Uri.tryParse(link);
+    if (uri?.host == 'series') {
+      EpisodeNotifications.opened.value = uri!.queryParameters['key'];
+    } else {
+      opened.value = link;
+    }
   }
 
   static Future<void> share(String text) => _channel.invokeMethod('share', {'text': text});

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -40,6 +40,12 @@ abstract final class EpisodeNotifications {
     _reschedule();
   }
 
+  static Future<void> _askPermission() async {
+    if (_askedPermission) return;
+    _askedPermission = true;
+    await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+  }
+
   static void _reschedule() {
     _pending = _pending.then((_) => _schedule()).catchError((Object error, StackTrace stack) {
       debugPrint('Episode notifications failed: $error');
@@ -54,10 +60,7 @@ abstract final class EpisodeNotifications {
     for (final p in await _plugin.pendingNotificationRequests()) {
       if (p.id >= _firstId) await _plugin.cancel(id: p.id);
     }
-    if (episodes.isNotEmpty && !_askedPermission) {
-      _askedPermission = true;
-      await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
-    }
+    if (episodes.isNotEmpty) await _askPermission();
     for (final (i, e) in episodes.indexed) {
       await _plugin.zonedSchedule(
         id: _firstId + i,
@@ -69,5 +72,24 @@ abstract final class EpisodeNotifications {
         payload: '${e['key']}',
       );
     }
+  }
+}
+
+/// "Episode 8 is on Otakudesu": Android runs the core's check (ReleaseWorker.kt) in the background while this is on.
+abstract final class ReleaseAlerts {
+  static const _channel = MethodChannel('io.github.kidixdev.aikatsu/releases');
+
+  static void init(String dataDir, String videosDir) {
+    Future<void> apply() async {
+      if (Api.setting('releaseAlerts') != 'true') return _channel.invokeMethod('cancel');
+      await _channel.invokeMethod('schedule', {'data': dataDir, 'videos': videosDir});
+      await EpisodeNotifications._askPermission();
+    }
+
+    void run() => apply().catchError((Object error) => debugPrint('Release alerts failed: $error'));
+    Api.settingChanged.listen((s) {
+      if (s.$1 == 'releaseAlerts') run();
+    });
+    run();
   }
 }

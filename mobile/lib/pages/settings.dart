@@ -683,6 +683,11 @@ class _SettingsPageState extends State<SettingsPage> {
               value: _s['airingAlerts'] == 'true',
               onChanged: (v) => _set('airingAlerts', v),
             ),
+            SwitchListTile(
+              title: const Text('Sub release alerts', style: TextStyle(fontWeight: FontWeight.w600)),
+              value: _s['releaseAlerts'] == 'true',
+              onChanged: (v) => _set('releaseAlerts', v),
+            ),
           ],
         ),
 
