@@ -257,6 +257,8 @@ ApplicationWindow {
             const count = repos.reduce((n, r) => n + (r.updates || 0), 0);
             if (count > 0) {
                 pluginUpdatesDialog.count = count;
+                pluginUpdatesDialog.notes = repos.reduce((lines, r) => lines.concat(r.plugins.filter(p => p.updateAvailable)
+                    .map(p => `- **${p.name}** v${p.newVersion}` + (p.changelog ? `: ${p.changelog}` : ""))), []).join("\n");
                 pluginUpdatesDialog.open();
             }
         });
@@ -302,6 +304,9 @@ ApplicationWindow {
         text: busy ? `Downloading… ${Math.round(progress * 100)}%` : `You have ${release.current}. ` + (release.installable ? "Aikatsu closes to install it, then opens again." : "Download it from the release page.")
         closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
+        Changelog {
+            text: appUpdateDialog.busy ? "" : appUpdateDialog.release.notes || ""
+        }
         LinearProgress {
             Layout.fillWidth: true
             visible: appUpdateDialog.busy
@@ -310,6 +315,7 @@ ApplicationWindow {
 
         actions: [
             TextButton {
+                visible: !appUpdateDialog.release.notes
                 type: TextButton.Text
                 text: "What's new"
                 onClicked: Qt.openUrlExternally(appUpdateDialog.release.page)
@@ -348,9 +354,14 @@ ApplicationWindow {
         objectName: "pluginUpdatesDialog"
 
         property int count: 0
+        property string notes
         icon: "download"
         title: `${count} plugin update${count === 1 ? "" : "s"} available`
         text: "Open Plugins to review and download updates."
+
+        Changelog {
+            text: pluginUpdatesDialog.notes
+        }
         actions: [
             TextButton {
                 type: TextButton.Text

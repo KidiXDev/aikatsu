@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../party.dart';
+import '../theme.dart';
 import '../widgets.dart';
 import 'account.dart';
 import 'onboarding.dart';
@@ -88,6 +89,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
   Widget build(BuildContext context) {
     final busy = _progress != null;
     final release = widget.release;
+    final notes = plainNotes('${release['notes'] ?? ''}');
     return PopScope(
       canPop: !busy,
       child: AlertDialog(
@@ -102,17 +104,30 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                   : 'You have ${release['current']}. '
                         '${release['installable'] == true ? 'Android asks you to confirm the install.' : 'Download it from the release page.'}',
             ),
+            if (!busy && notes.isNotEmpty) ...[const SizedBox(height: 16), _Changelog(notes)],
             if (busy) ...[const SizedBox(height: 16), LinearProgressIndicator(value: _progress)],
           ],
         ),
         actions: [
-          TextButton(onPressed: _openPage, child: const Text("What's new")),
+          if (notes.isEmpty) TextButton(onPressed: _openPage, child: const Text("What's new")),
           TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Later')),
           TextButton(onPressed: busy ? null : _update, child: Text(release['installable'] == true ? 'Update' : 'Download')),
         ],
       ),
     );
   }
+}
+
+class _Changelog extends StatelessWidget {
+  const _Changelog(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 240),
+    child: SingleChildScrollView(child: SelectableText(text, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))),
+  );
 }
 
 /// Checks never install plugins.
@@ -122,11 +137,23 @@ Future<void> checkPluginUpdatesOnOpen(BuildContext context) async {
     final repos = await Api.call('checkPluginUpdates') as List;
     final count = repos.fold<int>(0, (n, r) => n + toInt(r['updates']));
     if (!context.mounted || count == 0) return;
+    final notes = [
+      for (final r in repos)
+        for (final p in r['plugins'] as List)
+          if (p['updateAvailable'] == true) '• ${p['name']} v${p['newVersion']}${p['changelog'] != null ? ': ${p['changelog']}' : ''}',
+    ].join('\n');
     final review = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('$count plugin update${count == 1 ? '' : 's'} available'),
-        content: const Text('Open Plugins to review and download updates.'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Open Plugins to review and download updates.'),
+            if (notes.isNotEmpty) ...[const SizedBox(height: 16), _Changelog(notes)],
+          ],
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Later')),
           TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('View updates')),
@@ -1068,6 +1095,14 @@ class _PluginsPageState extends State<_PluginsPage> {
                         p['loaded'] == true
                             ? SwitchListTile(
                                 title: Text(p['name'] as String, style: bold),
+                                subtitle: p['updateAvailable'] == true
+                                    ? Text(
+                                        p['changelog'] != null ? 'v${p['newVersion']}: ${p['changelog']}' : 'Update available',
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: c.primary),
+                                      )
+                                    : null,
                                 value: !_disabled.contains(p['key']),
                                 onChanged: (v) => _toggle(p['key'] as String, v),
                               )

@@ -11,6 +11,10 @@ void main() {
     expect(formatTime(double.nan), '0:00');
   });
 
+  test('plainNotes', () {
+    expect(plainNotes('## Fixes\n- **Faster** search\n  * see [#12](https://x/12)\n'), 'Fixes\n• Faster search\n  • see #12');
+  });
+
   test('describe', () {
     expect(Api.describe('operation timed out'), 'The site took too long to answer.');
     expect(Api.describe('HTTP error 403 Forbidden'), 'The site refused the request. Try again in a minute.');

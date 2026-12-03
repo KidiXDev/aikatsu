@@ -63,6 +63,8 @@ struct Asset {
 struct Release {
     version: String,
     page: String,
+    /// The release's description, in Markdown.
+    notes: String,
     /// None when this copy can't update itself, or the file has no checksum to verify.
     asset: Option<Asset>,
 }
@@ -78,7 +80,12 @@ fn parse(release: &Value, suffix: Option<&str>) -> Result<Release> {
             sha256: a["digest"].as_str()?.strip_prefix("sha256:")?.to_lowercase(),
         })
     });
-    Ok(Release { version: tag.trim_start_matches('v').to_owned(), page: release["html_url"].as_str().unwrap_or_default().to_owned(), asset })
+    Ok(Release {
+        version: tag.trim_start_matches('v').to_owned(),
+        page: release["html_url"].as_str().unwrap_or_default().to_owned(),
+        notes: release["body"].as_str().unwrap_or_default().trim().to_owned(),
+        asset,
+    })
 }
 
 /// Numeric `MAJOR.MINOR.PATCH` only; anything else (a pre-release tag) is never newer.
@@ -100,6 +107,7 @@ pub async fn check() -> Result<Value> {
         "version": release.version,
         "newer": newer(&release.version, CURRENT),
         "page": release.page,
+        "notes": release.notes,
         // Without it the UI sends people to `page` instead of calling `install`.
         "installable": release.asset.is_some(),
     }))
@@ -222,6 +230,7 @@ mod tests {
         let release = json!({
             "tag_name": "v0.4.0",
             "html_url": "https://github.com/KidiXDev/aikatsu/releases/tag/v0.4.0",
+            "body": "## Fixes\n- Faster search\n",
             "assets": [
                 { "name": "Aikatsu-v0.4.0-windows-x64.zip", "browser_download_url": "https://x/zip", "size": 1, "digest": "sha256:AA" },
                 { "name": "Aikatsu-v0.4.0-windows-x64-setup.exe", "browser_download_url": "https://x/setup", "size": 2, "digest": "sha256:BB" },
@@ -231,6 +240,7 @@ mod tests {
         let r = parse(&release, Some("-windows-x64-setup.exe")).unwrap();
         assert_eq!(r.version, "0.4.0");
         assert_eq!(r.page, "https://github.com/KidiXDev/aikatsu/releases/tag/v0.4.0");
+        assert_eq!(r.notes, "## Fixes\n- Faster search");
         let a = r.asset.unwrap();
         assert_eq!((a.name.as_str(), a.url.as_str(), a.size, a.sha256.as_str()), ("Aikatsu-v0.4.0-windows-x64-setup.exe", "https://x/setup", 2, "bb"));
         assert!(parse(&release, Some("-android-arm64-v8a.apk")).unwrap().asset.is_none(), "no digest");

@@ -19,6 +19,7 @@ The starter includes this index with its script's checksum:
 | `api` | Minimum Aikatsu host API required by the script |
 | `file` | Script path resolved relative to the index URL |
 | `sha256` | SHA-256 of the exact script bytes |
+| `changelog` | Optional. What this version changed, shown with the update |
 
 Repo IDs and source keys must be 1 to 32 characters of lowercase letters, digits, hyphens, or underscores. Keys must be unique within an index, and added repos can't share a repo ID. Names can't be blank. Each checksum needs exactly 64 hexadecimal characters.
 
@@ -50,7 +51,7 @@ For another HTTPS host, share a direct index URL ending in `.json`, with script 
 
 1. Fix the script and its fixture tests.
 2. Run `aikatsu-plugin test` and any relevant live checks.
-3. Bump the entry's integer `version` so people can track the change.
+3. Bump the entry's integer `version` and set its `changelog` to a short line about the change.
 4. Run `aikatsu-plugin index` to calculate the final checksum.
 5. Commit the script and updated index together, then push to the default branch.
 6. In Aikatsu, check for updates and download them to verify the release path.

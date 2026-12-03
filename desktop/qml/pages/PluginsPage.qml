@@ -314,7 +314,7 @@ Item {
                                     readonly property bool enabledPlugin: plugin.modelData.loaded && !root.disabled.includes(plugin.modelData.key)
 
                                     Layout.fillWidth: true
-                                    implicitHeight: 60
+                                    implicitHeight: Math.max(60, info.implicitHeight + 20)
 
                                     Rectangle {
                                         visible: plugin.index > 0
@@ -350,6 +350,8 @@ Item {
                                         }
 
                                         ColumnLayout {
+                                            id: info
+
                                             Layout.fillWidth: true
                                             spacing: 2
 
@@ -364,9 +366,11 @@ Item {
                                                 visible: !plugin.modelData.loaded || plugin.modelData.updateAvailable
                                                 text: !plugin.modelData.loaded
                                                     ? (plugin.modelData.compatible ? plugin.modelData.updateAvailable ? "Download update to enable" : "Couldn't load" : "Needs a newer Aikatsu")
-                                                    : "Update available"
+                                                    : plugin.modelData.changelog ? `v${plugin.modelData.newVersion}: ${plugin.modelData.changelog}` : "Update available"
                                                 color: !plugin.modelData.loaded ? Theme.palette.error : Theme.palette.primary
                                                 font: Theme.font.body.small
+                                                wrapMode: Text.Wrap
+                                                maximumLineCount: 3
                                                 elide: Text.ElideRight
                                             }
                                         }
