@@ -152,7 +152,7 @@ fn extract_glsl(zip_bytes: &[u8], dir: &Path) -> Result<()> {
     for i in 0..archive.len() {
         let mut f = archive.by_index(i)?;
         // Only flat *.glsl entries; never trust archive paths.
-        let Some(name) = Path::new(f.name()).file_name().map(|n| n.to_owned()) else { continue };
+        let Some(name) = Path::new(&*f.name()?).file_name().map(|n| n.to_owned()) else { continue };
         if !name.to_string_lossy().ends_with(".glsl") {
             continue;
         }
