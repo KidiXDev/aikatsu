@@ -224,7 +224,10 @@ jobs:
           python desktop/assets/fonts/subset_icons.py
 
       - name: Build
-        run: cargo build --release --locked
+        # mpv.pc requires keg-only Homebrew libraries (libarchive), which pkg-config only finds this way.
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix $(brew deps mpv) | sed 's|$|/lib/pkgconfig|' | paste -sd: -):$PKG_CONFIG_PATH"
+          cargo build --release --locked
         env:
           QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
 
