@@ -39,13 +39,6 @@ MpvCore::~MpvCore() {
 namespace {
 
 #ifdef Q_OS_WIN
-constexpr LONG_PTR borderlessFullScreenStyle(LONG_PTR style) {
-    return style & ~LONG_PTR(WS_POPUP);
-}
-
-static_assert(borderlessFullScreenStyle(WS_POPUP | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_SYSMENU)
-              == (WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_SYSMENU));
-
 constexpr COLORREF nativeCaptionColor(QRgb color) {
     return RGB(qRed(color), qGreen(color), qBlue(color));
 }
@@ -144,7 +137,12 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent), core(std
     mpv_set_option_string(m, "idle", "yes");
     mpv_set_option_string(m, "terminal", "no");
     mpv_set_option_string(m, "input-default-bindings", "no");
+#ifdef Q_OS_WIN
+    // Keep the decoder's GPU surfaces out of Qt's OpenGL path on hybrid laptops.
+    mpv_set_option_string(m, "hwdec", "auto-copy");
+#else
     mpv_set_option_string(m, "hwdec", "auto-safe");
+#endif
     if (mpv_initialize(m) < 0) throw std::runtime_error("could not initialize mpv context");
     // Errors are always collected for endFile; warnings only when debugging.
     mpv_request_log_messages(m, qEnvironmentVariableIsSet("AIKATSU_MPV_LOG") ? "warn" : "error");
@@ -360,28 +358,12 @@ void aikatsu_engine_init(QQmlApplicationEngine &engine) {
             if (!links.pending.isEmpty()) links.open(std::exchange(links.pending, {}));
             new WindowState(window, QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/window.ini");
 #ifdef Q_OS_WIN
-            const auto hwnd = reinterpret_cast<HWND>(window->winId()); // created by WindowState's show()
             if (auto *quickWindow = qobject_cast<QQuickWindow *>(window)) {
                 updateNativeTitleBar(quickWindow);
                 QObject::connect(quickWindow, &QQuickWindow::paletteChanged, quickWindow, [quickWindow] {
                     updateNativeTitleBar(quickWindow);
                 }, Qt::QueuedConnection);
             }
-            // Leaving fullscreen for maximized, Qt restores the normal geometry and then maximizes. With DWM's
-            // restore and maximize animations the window visibly passes through its windowed size, so they are
-            // off while fullscreen. Queued, so they come back only after Qt's state change has finished.
-            QObject::connect(window, &QWindow::windowStateChanged, window, [window, hwnd] {
-                const BOOL off = window->windowState() == Qt::WindowFullScreen;
-                DwmSetWindowAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &off, sizeof off);
-                if (off) {
-                    // EXPERIMENTAL: shortcut: avoids NVIDIA's exclusive OpenGL promotion; extend if overlays fail on other drivers.
-                    const auto style = GetWindowLongPtr(hwnd, GWL_STYLE);
-                    if (!style || !SetWindowLongPtr(hwnd, GWL_STYLE, borderlessFullScreenStyle(style)))
-                        qWarning("could not set the borderless fullscreen window style");
-                    else if (!SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
-                        qWarning("could not refresh the borderless fullscreen window frame");
-                }
-            }, Qt::QueuedConnection);
 #endif
         }
     });
