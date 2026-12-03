@@ -10,7 +10,9 @@ If Rhai is new to you, read [what it is and why Aikatsu uses it](./index.md#what
 
 ## Before you start
 
-Install these tools before building the CLI:
+Each [Aikatsu release](https://github.com/KidiXDev/aikatsu/releases/latest) includes a prebuilt `aikatsu-plugin` for Linux (x86-64), Windows (x64) and macOS (Apple Silicon). Extract the `aikatsu-plugin-…` archive for your system and put the binary on PATH. You can skip the build steps below and run `aikatsu-plugin` wherever they use `cargo run -p aikatsu-core --bin aikatsu-plugin --`. You still need the Aikatsu source for the starter repo.
+
+To build the CLI yourself, install these tools:
 
 - A current stable [Rust toolchain through rustup](https://www.rust-lang.org/tools/install), including `rustc` and `cargo`.
 - On Linux, a C/C++ compiler and linker, CMake, pkg-config, and Clang with its libclang development library. These build the core's native dependencies even though the CLI has no graphical interface.

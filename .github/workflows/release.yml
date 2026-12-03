@@ -59,6 +59,11 @@ jobs:
         env:
           QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
 
+      - name: Plugin CLI
+        run: |
+          cargo build --release --locked -p aikatsu-core --bin aikatsu-plugin
+          tar -czf "aikatsu-plugin-${{ github.ref_name }}-x86_64-unknown-linux-gnu.tar.gz" -C target/release aikatsu-plugin
+
       - name: AppImage
         env:
           APPIMAGE_EXTRACT_AND_RUN: 1
@@ -99,6 +104,7 @@ jobs:
             Aikatsu-*.AppImage
             Aikatsu-*.deb
             Aikatsu-*.tar.gz
+            aikatsu-plugin-*
           if-no-files-found: error
 
   windows:
@@ -151,6 +157,11 @@ jobs:
         env:
           QMAKE: ${{ env.QT_ROOT_DIR }}\bin\qmake.exe
 
+      - name: Plugin CLI
+        run: |
+          cargo build --release --locked -p aikatsu-core --bin aikatsu-plugin
+          Compress-Archive target\release\aikatsu-plugin.exe "aikatsu-plugin-${{ github.ref_name }}-x86_64-pc-windows-msvc.zip"
+
       - name: Package
         run: |
           New-Item -ItemType Directory dist | Out-Null
@@ -176,6 +187,7 @@ jobs:
           path: |
             Aikatsu-*.zip
             Aikatsu-*-setup.exe
+            aikatsu-plugin-*
           if-no-files-found: error
 
   macos:
@@ -215,6 +227,11 @@ jobs:
         run: cargo build --release --locked
         env:
           QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
+
+      - name: Plugin CLI
+        run: |
+          cargo build --release --locked -p aikatsu-core --bin aikatsu-plugin
+          tar -czf "aikatsu-plugin-${{ github.ref_name }}-aarch64-apple-darwin.tar.gz" -C target/release aikatsu-plugin
 
       - name: App bundle
         run: |
@@ -267,7 +284,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: release-macos
-          path: Aikatsu-*.dmg
+          path: |
+            Aikatsu-*.dmg
+            aikatsu-plugin-*
           if-no-files-found: error
 
   android:
@@ -357,4 +376,5 @@ jobs:
             - macOS (Apple Silicon, macOS 14+): `…-macos-arm64.dmg`. The first time, open it from System Settings › Privacy & Security › Open Anyway.
             - Linux: `…-x86_64.AppImage`, which updates itself; `…-linux-amd64.deb` for Debian and Ubuntu; or `…-linux-x86_64.tar.gz`, run `aikatsu/AppRun`.
             - Android: `…-android-arm64-v8a.apk` for almost every phone; `…-armeabi-v7a.apk` for older 32-bit phones; `…-x86_64.apk` for emulators and Chromebooks.
+            - Plugin developers: `aikatsu-plugin-…` is the command-line tool for testing and indexing plugin repos.
           prerelease: ${{ contains(github.ref_name, '-') }} # e.g. v0.2.0-beta.1
