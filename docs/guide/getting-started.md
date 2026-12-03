@@ -16,7 +16,7 @@ To run Aikatsu without installing it, download the Windows ZIP instead, unpack i
 
 ### macOS
 
-Aikatsu runs on Macs with Apple silicon and macOS 14 or later. Download `macos-arm64.dmg`, open it, and drag Aikatsu to Applications.
+Aikatsu runs on Macs with Apple silicon and macOS 15 or later. Download `macos-arm64.dmg`, open it, and drag Aikatsu to Applications.
 
 Aikatsu isn't notarized by Apple, so macOS blocks it the first time. Open it once, then go to **System Settings > Privacy & Security** and choose **Open Anyway**. When macOS asks whether Aikatsu may find devices on your local network, allow it if you [share folders](./local-library.md#watch-your-desktop-folders-on-your-phone) with your phone.
 

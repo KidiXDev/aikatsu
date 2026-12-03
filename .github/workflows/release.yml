@@ -192,10 +192,10 @@ jobs:
 
   macos:
     # Apple Silicon. Homebrew's libraries target this runner's macOS, hence LSMinimumSystemVersion in Info.plist.
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 90
     env:
-      MACOSX_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
     steps:
       - uses: actions/checkout@v4
 
@@ -373,7 +373,7 @@ jobs:
           body: |
             **Which file?**
             - Windows: `…-windows-x64-setup.exe` to install, or `…-windows-x64.zip` to run without installing.
-            - macOS (Apple Silicon, macOS 14+): `…-macos-arm64.dmg`. The first time, open it from System Settings › Privacy & Security › Open Anyway.
+            - macOS (Apple Silicon, macOS 15+): `…-macos-arm64.dmg`. The first time, open it from System Settings › Privacy & Security › Open Anyway.
             - Linux: `…-x86_64.AppImage`, which updates itself; `…-linux-amd64.deb` for Debian and Ubuntu; or `…-linux-x86_64.tar.gz`, run `aikatsu/AppRun`.
             - Android: `…-android-arm64-v8a.apk` for almost every phone; `…-armeabi-v7a.apk` for older 32-bit phones; `…-x86_64.apk` for emulators and Chromebooks.
             - Plugin developers: `aikatsu-plugin-…` is the command-line tool for testing and indexing plugin repos.

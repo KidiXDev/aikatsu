@@ -41,7 +41,7 @@ On Android, tap the video for the controls, double-tap its left or right side to
 Download the latest version from [Releases](../../releases):
 
 - **Windows:** download the `-setup.exe`, accept the license agreement, and choose an installation folder. The default folder needs no admin rights. Or download the `.zip`, unpack it anywhere, and run `aikatsu.exe`.
-- **macOS** (Apple silicon, macOS 14+): open the `.dmg` and drag Aikatsu to Applications. It isn't notarized, so the first time, allow it under System Settings > Privacy & Security > **Open Anyway**.
+- **macOS** (Apple silicon, macOS 15+): open the `.dmg` and drag Aikatsu to Applications. It isn't notarized, so the first time, allow it under System Settings > Privacy & Security > **Open Anyway**.
 - **Linux:** download the `.AppImage`, make it executable (`chmod +x Aikatsu-*.AppImage`), and run it. On Debian or Ubuntu you can `sudo apt install ./Aikatsu-*.deb` instead, or unpack the `.tar.gz` and run `aikatsu/AppRun`.
 - **Android:** download the `-android-arm64-v8a.apk` on your phone and open it (allow installing from your browser when asked). Older 32-bit phones need the `-armeabi-v7a.apk` instead.
 
