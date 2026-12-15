@@ -30,6 +30,8 @@ Use the refresh icon (**Check for updates**) to fetch repo metadata. Checking do
 
 When updates are available, a **download icon** appears beside it, and each repo shows its update count. That button installs available changes across the repos you've added. It disappears once no changes remain.
 
+The Plugins page shows whether Aikatsu is checking for updates, downloading and installing updates, or installing plugins from a newly added repo.
+
 The message under each repo shows whether an update is available, installed, or failed. Check it for errors if a check or download fails.
 
 ## Turn off startup checks

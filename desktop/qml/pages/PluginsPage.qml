@@ -15,7 +15,9 @@ Item {
 
     property var repos: Api.get("repos")
     property var disabled: (Api.setting("disabledSources") || "").split(",").map(x => x.trim()).filter(x => x)
-    property bool syncing
+    property int operationRequest
+    property string operationStatus
+    readonly property bool syncing: operationRequest !== 0
     property bool developerMode: Api.setting("developerMode") === "true"
     readonly property int updates: repos.reduce((n, r) => n + (r.updates || 0), 0)
     readonly property int totalPlugins: repos.reduce((n, r) => n + (r.plugins?.length || 0), 0)
@@ -32,20 +34,30 @@ Item {
         disabled = list;
     }
 
-    function checkUpdates(download: bool): void {
+    Component.onDestruction: if (operationRequest)
+        Api.forget(operationRequest)
+
+    function runOperation(method: string, args: var, status: string, done: var): void {
         if (syncing)
             return;
-        syncing = true;
-        Api.call(download ? "syncPlugins" : "checkPluginUpdates", {}, result => {
-            syncing = false;
+        operationStatus = status;
+        operationRequest = Api.call(method, args, result => {
+            operationRequest = 0;
+            done(result);
+        }, e => {
+            operationRequest = 0;
+            root.app.toast(e);
+        });
+    }
+
+    function checkUpdates(download: bool): void {
+        const status = download ? "Downloading and installing updates…" : "Checking for plugin updates…";
+        runOperation(download ? "syncPlugins" : "checkPluginUpdates", {}, status, result => {
             repos = download ? result.repos : result;
             root.app.toast(repos.some(r => r.error)
                 ? download ? "Some repos couldn't update" : "Some repos couldn't be checked"
                 : download && result.updated ? "Plugins updated"
                 : updates > 0 ? `${updates} plugin update${updates === 1 ? "" : "s"} available` : "Plugins are up to date");
-        }, e => {
-            syncing = false;
-            root.app.toast(e);
         });
     }
 
@@ -54,12 +66,11 @@ Item {
         const url = input.trim();
         if (!url || addDialog.busy)
             return;
-        addDialog.busy = true;
         addDialog.error = "";
-        Api.call("previewRepo", {
+        addDialog.request = Api.call("previewRepo", {
             url: url
         }, preview => {
-            addDialog.busy = false;
+            addDialog.request = 0;
             addDialog.close();
             if (preview.official)
                 add(preview.url, preview.name);
@@ -68,24 +79,17 @@ Item {
                 trustDialog.open();
             }
         }, e => {
-            addDialog.busy = false;
+            addDialog.request = 0;
             addDialog.error = e;
         });
     }
 
     function add(url: string, name: string): void {
-        if (syncing)
-            return;
-        syncing = true;
-        Api.call("addRepo", {
+        runOperation("addRepo", {
             url: url
-        }, list => {
-            syncing = false;
+        }, `Installing plugins from ${name}…`, list => {
             repos = list;
             root.app.toast(list.some(r => r.url === url && r.error) ? `Added ${name}; some plugins could not load` : `Added ${name}`);
-        }, e => {
-            syncing = false;
-            root.app.toast(e);
         });
     }
 
@@ -158,7 +162,7 @@ Item {
 
                     StyledText {
                         Layout.fillWidth: true
-                        text: root.repos.length === 0
+                        text: root.syncing ? root.operationStatus : root.repos.length === 0
                             ? "No plugin repositories installed"
                             : `${root.totalPlugins} source${root.totalPlugins === 1 ? "" : "s"} across ${root.repos.length} repo${root.repos.length === 1 ? "" : "s"}` + (root.updates > 0 ? `  ·  ${root.updates} update${root.updates === 1 ? "" : "s"} available` : "")
                         font: Theme.font.title.medium
@@ -166,6 +170,7 @@ Item {
                     }
                     StyledText {
                         Layout.fillWidth: true
+                        visible: !root.syncing
                         text: root.updates > 0
                             ? "Updates are ready to download and install."
                             : "Plugin repositories provide site scrapers for Search and video playback."
@@ -173,12 +178,19 @@ Item {
                         font: Theme.font.body.medium
                         wrapMode: Text.Wrap
                     }
+
+                    LinearProgress {
+                        Layout.fillWidth: true
+                        Layout.topMargin: Theme.spacing.extraSmall
+                        visible: root.syncing
+                        indeterminate: true
+                    }
                 }
 
                 TextButton {
                     visible: root.repos.length > 0
                     type: TextButton.Text
-                    text: root.syncing ? "Checking…" : "Check updates"
+                    text: "Check updates"
                     disabled: root.syncing
                     onClicked: root.checkUpdates(false)
                 }
@@ -391,7 +403,7 @@ Item {
             EmptyState {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: Theme.spacing.extraLarge * 2
-                visible: root.repos.length === 0
+                visible: root.repos.length === 0 && !root.syncing
                 face: "(・・ )?"
                 title: "No plugins"
                 message: "Add the official Kyoko repository or a custom plugin source to start searching."
@@ -428,21 +440,33 @@ Item {
     StyledDialog {
         id: addDialog
 
-        property bool busy
+        property int request
+        readonly property bool busy: request !== 0
         property string error
 
         icon: "extension"
         title: "Add plugins"
         onOpened: urlField.forceActiveFocus()
+        onAboutToHide: if (busy) {
+            Api.forget(request);
+            request = 0;
+        }
 
         StyledTextField {
             id: urlField
 
             Layout.fillWidth: true
             placeholderText: "https://github.com/user/repo"
+            readOnly: addDialog.busy
             isError: addDialog.error !== ""
             errorText: addDialog.error
             onAccepted: root.check(text)
+        }
+
+        LinearProgress {
+            Layout.fillWidth: true
+            visible: addDialog.busy
+            indeterminate: true
         }
 
         IconTextButton {
@@ -537,18 +561,9 @@ Item {
                 type: TextButton.Tonal
                 text: "Remove"
                 onClicked: {
-                    if (root.syncing)
-                        return;
-                    root.syncing = true;
-                    Api.call("removeRepo", {
+                    root.runOperation("removeRepo", {
                         url: removeDialog.repo.url
-                    }, list => {
-                        root.syncing = false;
-                        root.repos = list;
-                    }, e => {
-                        root.syncing = false;
-                        root.app.toast(e);
-                    });
+                    }, `Removing ${removeDialog.repo.name}…`, list => root.repos = list);
                     removeDialog.close();
                 }
             }
