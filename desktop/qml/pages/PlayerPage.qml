@@ -11,6 +11,15 @@ import Aikatsu
 FocusScope {
     id: root
 
+    component SliderTip: StyledRect {
+        required property real cursorX
+
+        x: Math.max(0, Math.min(parent.width - width, cursorX - width / 2))
+        y: -height
+        radius: Theme.rounding.small
+        color: Qt.alpha("#000000", 0.8)
+    }
+
     readonly property Main app: ApplicationWindow.window as Main
 
     required property var page // AnimePage: anime, meta, metaLoaded, episodes, info, progress, seriesKey
@@ -49,7 +58,8 @@ FocusScope {
     property bool skippedEd
     property int countdownLeft: 0
     property int request: 0
-    property real unmuteVolume: 100
+    property int volume: 100
+    property int unmuteVolume: 100
     property string anime4k: Api.setting("anime4k")
     property bool downloadingShaders
     property var anime4kModes: Api.get("anime4kModes")
@@ -60,7 +70,7 @@ FocusScope {
     readonly property bool autoSkip: Api.setting("autoSkip") === "true"
     property bool controlsVisible: true
     readonly property bool menuOpen: speedMenu.opened || trackMenu.opened || subSizeMenu.opened || a4kMenu.opened || qualityMenu.opened || episodesDrawer.opened
-    readonly property bool showControls: controlsVisible || mpv.paused || phase !== "playing" || !started || menuOpen
+    readonly property bool showControls: controlsVisible || phase !== "playing" || !started || menuOpen
     readonly property bool loadingScreen: !started && (phase === "resolving" || phase === "playing")
     readonly property var party: app.party
     property int partyRev
@@ -341,18 +351,20 @@ FocusScope {
         });
     }
 
-    function setVolume(v: real): void {
-        const vol = Math.max(0, Math.min(130, v));
-        mpv.volume = vol;
-        osd.show(vol === 0 ? "volume_off" : vol < 50 ? "volume_down" : "volume_up", `${Math.round(vol)}%`);
+    function setVolume(v: real, feedback: bool): void {
+        // Keep rapid inputs independent of when mpv reports the new volume.
+        volume = Math.max(volumeSlider.from, Math.min(volumeSlider.to, Math.round(v)));
+        mpv.volume = volume;
+        if (feedback)
+            osd.show(volume === 0 ? "volume_off" : volume < 50 ? "volume_down" : "volume_up", `${volume}%`);
     }
 
     function toggleMute(): void {
-        if (mpv.volume > 0) {
-            unmuteVolume = mpv.volume;
-            setVolume(0);
+        if (volume > 0) {
+            unmuteVolume = volume;
+            setVolume(0, true);
         } else
-            setVolume(unmuteVolume || 100);
+            setVolume(unmuteVolume, true);
     }
 
     function setSpeed(v: real): void {
@@ -483,8 +495,6 @@ FocusScope {
         root.app.togglePip()
 
     Keys.onPressed: e => {
-        if (e.key !== Qt.Key_I)
-            poke();
         // Held keys repeat seeks, volume and subtitle timing steps only; a held N would skip through episodes.
         if (e.isAutoRepeat && ![Qt.Key_Left, Qt.Key_Right, Qt.Key_J, Qt.Key_L, Qt.Key_Up, Qt.Key_Down, Qt.Key_Z, Qt.Key_X].includes(e.key))
             return;
@@ -502,10 +512,10 @@ FocusScope {
             seekBy(e.modifiers & Qt.ShiftModifier ? 85 : 5);
             break;
         case Qt.Key_Up:
-            setVolume(mpv.volume + 5);
+            setVolume(volume + volumeSlider.stepSize, true);
             break;
         case Qt.Key_Down:
-            setVolume(mpv.volume - 5);
+            setVolume(volume - volumeSlider.stepSize, true);
             break;
         case Qt.Key_M:
             toggleMute();
@@ -592,7 +602,8 @@ FocusScope {
             setProp("audio-display", "no");
             setProp("keep-open", "no");
             setProp("sub-scale", String(root.subScale));
-            volume = Number(Api.setting("volume")) || 100;
+            const savedVolume = parseFloat(Api.setting("volume"));
+            root.setVolume(Number.isFinite(savedVolume) ? savedVolume : 100, false);
         }
         onReadyChanged: if (ready)
             root.start(root.index)
@@ -624,6 +635,8 @@ FocusScope {
                 root.fail(error);
         }
         onVolumeChanged: volSave.restart()
+        onPausedChanged: if (!paused && root.controlsVisible && !hideTimer.running)
+            root.poke()
         onPositionChanged: {
             if (mpv.position > 0 && root.started)
                 root.lastPos = mpv.position;
@@ -711,7 +724,8 @@ FocusScope {
         id: hideTimer
 
         interval: 2500
-        onTriggered: root.controlsVisible = false
+        onTriggered: if (!mpv.paused && !volumeSlider.inspecting && !seek.inspecting)
+            root.controlsVisible = false
     }
 
     Timer {
@@ -1141,12 +1155,19 @@ FocusScope {
             StyledSlider {
                 id: seek
 
+                readonly property bool inspecting: hovering || pressed
+
                 Layout.fillWidth: true
                 trackHeight: 8
                 enabled: mpv.duration > 0
                 from: 0
                 to: 1
-                value: mpv.duration > 0 ? mpv.position / mpv.duration : 0
+                live: false
+                Binding on value {
+                    when: !seek.pressed
+                    restoreMode: Binding.RestoreNone
+                    value: mpv.duration > 0 ? mpv.position / mpv.duration : 0
+                }
                 buffered: mpv.duration > 0 ? mpv.cacheTime / mpv.duration : 0
                 markers: {
                     const out = [];
@@ -1160,28 +1181,60 @@ FocusScope {
                                 });
                     return out;
                 }
-                onMoved: root.seek(value * mpv.duration)
+                // Avoid competing with the preview for data on every drag update.
+                onValueChanged: if (pressed)
+                    root.seek(value * mpv.duration)
+                onMoved: if (!pressed)
+                    root.seek(value * mpv.duration)
+                onInspectingChanged: if (!inspecting && root.controlsVisible && !hideTimer.running)
+                    root.poke()
 
-                // time under the cursor
-                StyledRect {
-                    readonly property real t: Math.max(0, Math.min(1, seek.hoverX / seek.width)) * mpv.duration
+                SliderTip {
+                    id: seekTip
+
+                    readonly property real t: (seek.pressed ? seek.position : Math.max(0, Math.min(1, cursorX / Math.max(1, seek.width)))) * mpv.duration
                     readonly property string segment: root.skip.op && t >= root.skip.op[0] && t < root.skip.op[1] ? "Opening" : root.skip.ed && t >= root.skip.ed[0] && t < root.skip.ed[1] ? "Ending" : ""
+                    readonly property string previewUrl: root.phase === "playing" && root.loaded && root.started && mpv.seekable
+                        ? root.stream?.url ?? "" : ""
+                    readonly property int previewSecond: visible && previewUrl !== "" ? Math.min(Math.floor(t), Math.ceil(mpv.duration) - 1) : -1
 
-                    visible: (seek.hovering || seek.pressed) && mpv.duration > 0
-                    x: Math.max(0, Math.min(seek.width - width, (seek.pressed ? seek.visualPosition * seek.width : seek.hoverX) - width / 2))
-                    y: -height
-                    implicitWidth: hoverText.implicitWidth + Theme.padding.medium * 2
-                    implicitHeight: hoverText.implicitHeight + Theme.padding.small
-                    radius: Theme.rounding.small
-                    color: Qt.alpha("#000000", 0.8)
+                    cursorX: seek.pressed ? seek.visualPosition * seek.width : seek.hoverX
+                    visible: root.showControls && seek.inspecting && mpv.duration > 0
+                    implicitWidth: Math.max(hoverText.implicitWidth + Theme.padding.medium * 2, preview.visible ? preview.width + 8 : 0)
+                    implicitHeight: tipContent.implicitHeight + Theme.padding.small
+                    onPreviewUrlChanged: preview.clear()
 
-                    StyledText {
-                        id: hoverText
+                    Timer {
+                        interval: 125
+                        repeat: true
+                        running: seekTip.previewSecond >= 0
+                        onTriggered: if (seekTip.previewSecond >= 0)
+                            preview.requestFrame(seekTip.previewUrl, root.stream?.referer ?? "", !!root.stream?.hls, seekTip.previewSecond)
+                    }
 
+                    Column {
+                        id: tipContent
                         anchors.centerIn: parent
-                        text: Theme.formatTime(seek.pressed ? seek.value * mpv.duration : parent.t) + (parent.segment && !seek.pressed ? `  ·  ${parent.segment}` : "")
-                        font: Theme.font.label.large
-                        color: "#ffffff"
+                        spacing: Theme.spacing.extraSmall
+
+                        MpvPreview {
+                            id: preview
+
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 168
+                            height: 94
+                            visible: frameSecond >= 0 && seekTip.previewSecond >= 0
+                            opacity: Math.abs(frameSecond - seekTip.previewSecond) <= 1 ? 1 : 0.65
+                        }
+
+                        StyledText {
+                            id: hoverText
+
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Theme.formatTime(seekTip.t) + (seekTip.segment && !seek.pressed ? `  ·  ${seekTip.segment}` : "")
+                            font: Theme.font.label.large
+                            color: "#ffffff"
+                        }
                     }
                 }
             }
@@ -1212,21 +1265,45 @@ FocusScope {
                 IconButton {
                     Layout.leftMargin: Theme.spacing.small
                     type: IconButton.Text
-                    icon: mpv.volume === 0 ? "volume_off" : mpv.volume < 50 ? "volume_down" : "volume_up"
+                    icon: root.volume === 0 ? "volume_off" : root.volume < 50 ? "volume_down" : "volume_up"
                     label.color: "#ffffff"
                     onClicked: root.toggleMute()
                 }
                 StyledSlider {
-                    Layout.preferredWidth: 96
+                    id: volumeSlider
+
+                    readonly property bool inspecting: hovering || pressed
+
+                    Layout.preferredWidth: 140
                     trackHeight: 6
                     from: 0
                     to: 130
-                    value: mpv.volume
-                    onMoved: mpv.volume = value
+                    stepSize: 1
+                    snapMode: Slider.SnapAlways
+                    value: root.volume
+                    onMoved: root.setVolume(value, false)
+                    onInspectingChanged: if (!inspecting && root.controlsVisible && !hideTimer.running)
+                        root.poke()
+
+                    SliderTip {
+                        cursorX: volumeSlider.visualPosition * volumeSlider.width
+                        visible: root.showControls && volumeSlider.inspecting
+                        implicitWidth: volumeText.implicitWidth + Theme.padding.medium * 2
+                        implicitHeight: volumeText.implicitHeight + Theme.padding.small
+
+                        StyledText {
+                            id: volumeText
+
+                            anchors.centerIn: parent
+                            text: `${root.volume}%`
+                            font: Theme.font.label.large
+                            color: "#ffffff"
+                        }
+                    }
                 }
                 StyledText {
                     Layout.leftMargin: Theme.spacing.medium
-                    text: Theme.formatTime(seek.pressed ? seek.value * mpv.duration : mpv.position) + "  /  " + Theme.formatTime(mpv.duration)
+                    text: Theme.formatTime(seek.pressed ? seek.position * mpv.duration : mpv.position) + "  /  " + Theme.formatTime(mpv.duration)
                     color: Qt.alpha("#ffffff", 0.9)
                     font: Theme.font.label.large
                 }

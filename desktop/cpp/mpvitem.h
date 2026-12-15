@@ -29,6 +29,7 @@ class MpvItem : public QQuickFramebufferObject {
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
     Q_PROPERTY(bool buffering READ buffering NOTIFY bufferingChanged)
     Q_PROPERTY(bool idle READ idle NOTIFY idleChanged)
+    Q_PROPERTY(bool seekable READ seekable NOTIFY seekableChanged)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY speedChanged)
     Q_PROPERTY(QString trackList READ trackList NOTIFY trackListChanged)
@@ -48,6 +49,7 @@ public:
     bool paused() const { return m_paused; }
     bool buffering() const { return m_buffering; }
     bool idle() const { return m_idle; }
+    bool seekable() const { return m_seekable; }
     double volume() const { return m_volume; }
     double speed() const { return m_speed; }
     QString trackList() const { return m_trackList; }
@@ -72,6 +74,7 @@ signals:
     void pausedChanged();
     void bufferingChanged();
     void idleChanged();
+    void seekableChanged();
     void volumeChanged();
     void speedChanged();
     void trackListChanged();
@@ -89,6 +92,7 @@ private:
     QString m_lastError;
     double m_position = 0, m_duration = 0, m_cacheTime = 0, m_volume = 100, m_speed = 1;
     bool m_paused = false, m_buffering = false, m_idle = true, m_ready = false, m_keepAwake = false;
+    bool m_seekable = false;
     QString m_trackList;
     std::optional<uint> m_inhibitCookie; // org.freedesktop.ScreenSaver on Linux, an IOPMAssertionID on macOS
 };
