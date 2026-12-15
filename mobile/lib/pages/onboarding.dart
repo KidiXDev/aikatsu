@@ -67,68 +67,83 @@ class _OnboardingPageState extends State<OnboardingPage> with SingleTickerProvid
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _go(_index - 1);
       },
-      child: Scaffold(
-        body: SafeArea(
-          child: Column(
+      child: Ambient(
+        child: Scaffold(
+            backgroundColor: Colors.transparent,
+          body: Stack(
+            fit: StackFit.expand,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
-                child: Row(
-                  children: [
-                    SakuraBlossom(size: 26, petalColor: c.primary, centerColor: c.secondary),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Aikatsu',
-                      style: TextStyle(fontFamily: 'GoogleSansFlex', fontWeight: FontWeight.w700, fontSize: 18, color: c.onSurface),
-                    ),
-                    const Spacer(),
-                    TextButton(onPressed: _finish, child: const Text('Skip')),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: PageView.builder(
-                  controller: _pages,
-                  itemCount: _slides.length,
-                  onPageChanged: (i) => setState(() => _index = i),
-                  itemBuilder: (context, i) => _Slide(index: i, active: i == _index, loop: _loop),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              const SakuraBackdrop(blossomSize: 156, opacity: 0.8),
+              const SakuraFall(count: 9),
+              SafeArea(
                 child: Column(
                   children: [
-                    AnimatedBuilder(animation: _pages, builder: (context, _) => _Dots(page: _page, count: _slides.length)),
-                    const SizedBox(height: 20),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topCenter,
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        child: _last
-                            ? Column(
-                                key: const ValueKey('account'),
-                                spacing: 10,
-                                children: [
-                                  PillButton(
-                                    icon: Icons.person_add_rounded,
-                                    label: 'Create account',
-                                    filled: true,
-                                    onTap: () => _account(create: true),
-                                  ),
-                                  PillButton(icon: Icons.login_rounded, label: 'Sign in', onTap: () => _account(create: false)),
-                                ],
-                              )
-                            : PillButton(
-                                key: const ValueKey('next'),
-                                icon: Icons.arrow_forward_rounded,
-                                label: 'Next',
-                                filled: true,
-                                onTap: () => _go(_index + 1),
-                              ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+                      child: Row(
+                        children: [
+                          ScallopBadge(
+                            size: 36,
+                            color: c.primaryContainer,
+                            borderColor: c.primary.withValues(alpha: 0.35),
+                            child: SakuraBlossom(size: 20, petalColor: c.primary, centerColor: c.tertiary),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Aikatsu',
+                            style: TextStyle(fontFamily: 'GoogleSansFlex', fontWeight: FontWeight.w700, fontSize: 18, color: c.onSurface),
+                          ),
+                          const Spacer(),
+                          TextButton(onPressed: _finish, child: const Text('Skip')),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: PageView.builder(
+                        controller: _pages,
+                        itemCount: _slides.length,
+                        onPageChanged: (i) => setState(() => _index = i),
+                        itemBuilder: (context, i) => _Slide(index: i, active: i == _index, loop: _loop),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                      child: Column(
+                        children: [
+                          AnimatedBuilder(animation: _pages, builder: (context, _) => _Dots(page: _page, count: _slides.length)),
+                          const SizedBox(height: 20),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.topCenter,
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              child: _last
+                                  ? Column(
+                                      key: const ValueKey('account'),
+                                      spacing: 10,
+                                      children: [
+                                        PillButton(
+                                          icon: Icons.person_add_rounded,
+                                          label: 'Create account',
+                                          filled: true,
+                                          onTap: () => _account(create: true),
+                                        ),
+                                        PillButton(icon: Icons.login_rounded, label: 'Sign in', onTap: () => _account(create: false)),
+                                      ],
+                                    )
+                                  : PillButton(
+                                      key: const ValueKey('next'),
+                                      icon: Icons.arrow_forward_rounded,
+                                      label: 'Next',
+                                      filled: true,
+                                      onTap: () => _go(_index + 1),
+                                    ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -226,17 +241,25 @@ class _Slide extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Container(
                 width: 320,
-                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: c.surfaceContainer,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: c.outlineVariant.withValues(alpha: 0.5)),
+                  color: context.aikatsu.bandColor,
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.fromBorderSide(context.aikatsu.bandBorder),
                   boxShadow: context.aikatsu.cardShadow,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [for (final (i, row) in rows.indexed) _In(active, i, row)],
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  children: [
+                    const Positioned.fill(child: SakuraBackdrop(blossomSize: 108)),
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 12,
+                        children: [for (final (i, row) in rows.indexed) _In(active, i, row)],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -245,26 +268,23 @@ class _Slide extends StatelessWidget {
           _In(
             active,
             rows.length,
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SakuraBlossom(size: 16, petalColor: c.primary, centerColor: c.secondary),
-                const SizedBox(width: 6),
-                Text(tag, style: t.textTheme.labelMedium?.copyWith(color: c.primary, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          _In(
-            active,
-            rows.length + 1,
             Text(title, textAlign: TextAlign.center, style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, height: 1.2)),
           ),
           const SizedBox(height: 8),
           _In(
             active,
-            rows.length + 2,
+            rows.length + 1,
             Text(message, textAlign: TextAlign.center, style: t.textTheme.bodyMedium?.copyWith(color: c.onSurfaceVariant, height: 1.4)),
+          ),
+          const SizedBox(height: 12),
+          _In(
+            active,
+            rows.length + 2,
+            PillBadge(
+              label: tag.split(' · ').first,
+              color: c.onPrimaryContainer,
+              backgroundColor: c.primaryContainer,
+            ),
           ),
         ],
       ),
@@ -363,11 +383,13 @@ class _Slide extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'CONTINUE WATCHING',
-                  style: t.textTheme.labelSmall?.copyWith(color: c.primary, fontWeight: FontWeight.w700, letterSpacing: 0.8),
+                PillBadge(
+                  icon: Icons.play_circle_filled_rounded,
+                  label: 'Continue watching',
+                  color: c.onPrimaryContainer,
+                  backgroundColor: c.primaryContainer,
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text('Sakura Days', style: t.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 Text('Episode 7 of 12', style: t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant)),
                 const SizedBox(height: 10),

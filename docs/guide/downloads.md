@@ -4,7 +4,7 @@ You can download a single episode, a range of episodes, or a whole series.
 
 ## Start a download
 
-Open a show's episode list and use its download action. Choose the episodes and a quality, then confirm. The Downloads screen shows each job's state and progress.
+Open a show's episode list and use its download action. Choose the episodes and a quality, then confirm. The Downloads screen shows each job's state and progress, with **All**, **Active**, and **Finished** filters.
 
 Up to four episodes download at once. The rest wait in the queue. Each job may pass through resolving, downloading, and remuxing before it finishes.
 

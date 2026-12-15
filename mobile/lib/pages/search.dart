@@ -105,70 +105,172 @@ class SearchPageState extends State<SearchPage> {
     final t = Theme.of(context);
     final c = t.colorScheme;
     final aikatsu = context.aikatsu;
+    final disabled = Api.setting('disabledSources').split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toSet();
+    final activeSources = (Api.get('sources') as List).where((s) => !disabled.contains(s['key'])).length;
+    final compactHeader = _status.isNotEmpty || _query.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Custom Warm Search Bar Capsule
+        // Sculpted Search Band with SakuraBackdrop
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Container(
-            height: 54,
             decoration: BoxDecoration(
-              color: c.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: c.outlineVariant.withValues(alpha: 0.55), width: 1),
+              color: aikatsu.bandColor,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.fromBorderSide(aikatsu.bandBorder),
               boxShadow: aikatsu.softShadow,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
               children: [
-                Icon(Icons.search_rounded, color: c.primary, size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _field,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: _search,
-                    style: const TextStyle(fontFamily: 'GoogleSansFlex', fontSize: 15, fontWeight: FontWeight.w500),
-                    decoration: InputDecoration(
-                      hintText: 'Search anime',
-                      hintStyle: TextStyle(fontFamily: 'GoogleSansFlex', fontSize: 14.5, color: c.onSurfaceVariant.withValues(alpha: 0.65)),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                  ),
-                ),
-                if (_searching)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2.2, valueColor: AlwaysStoppedAnimation<Color>(c.primary)),
-                    ),
-                  )
-                else if (_field.text.isNotEmpty)
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    onPressed: () {
-                      _field.clear();
-                      setState(() {
-                        _query = '';
-                        _results = [];
-                        _status = {};
-                      });
-                    },
-                  ),
-                BouncyTap(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () => _search(_field.text),
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: c.primary, shape: BoxShape.circle),
-                    child: Icon(Icons.arrow_forward_rounded, size: 18, color: c.onPrimary),
+                const Positioned.fill(child: SakuraBackdrop(blossomSize: 104)),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(14, compactHeader ? 12 : 14, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (!compactHeader) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, right: 4, bottom: 12),
+                          child: Row(
+                            children: [
+                              ScallopBadge(
+                                size: 38,
+                                color: c.primaryContainer,
+                                borderColor: c.primary.withValues(alpha: 0.35),
+                                child: Icon(Icons.travel_explore_rounded, size: 19, color: c.onPrimaryContainer),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Explore',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700, height: 1.15),
+                                    ),
+                                    Text(
+                                      activeSources > 0
+                                          ? 'Search across $activeSources active source${activeSources == 1 ? '' : 's'}'
+                                          : 'Add a plugin source in Settings to search',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      Container(
+                        height: 50,
+                        decoration: BoxDecoration(
+                          color: c.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: c.outlineVariant.withValues(alpha: 0.55), width: 1),
+                        ),
+                        padding: const EdgeInsets.only(left: 16, right: 6),
+                        child: Row(
+                          children: [
+                            Icon(Icons.search_rounded, color: c.primary, size: 21),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _field,
+                                textInputAction: TextInputAction.search,
+                                onSubmitted: _search,
+                                style: const TextStyle(fontFamily: 'GoogleSansFlex', fontSize: 15, fontWeight: FontWeight.w500),
+                                decoration: InputDecoration(
+                                  hintText: 'Search anime titles…',
+                                  hintStyle: TextStyle(
+                                    fontFamily: 'GoogleSansFlex',
+                                    fontSize: 14.5,
+                                    color: c.onSurfaceVariant.withValues(alpha: 0.65),
+                                  ),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  filled: false,
+                                  contentPadding: EdgeInsets.zero,
+                                ),
+                              ),
+                            ),
+                            if (_searching)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(c.primary),
+                                  ),
+                                ),
+                              )
+                            else if (_field.text.isNotEmpty)
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                icon: const Icon(Icons.close_rounded, size: 19),
+                                onPressed: () {
+                                  _field.clear();
+                                  setState(() {
+                                    _query = '';
+                                    _results = [];
+                                    _status = {};
+                                  });
+                                },
+                              ),
+                            BouncyTap(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () => _search(_field.text),
+                              child: Container(
+                                padding: const EdgeInsets.all(9),
+                                decoration: BoxDecoration(gradient: aikatsu.sakuraGradient, shape: BoxShape.circle),
+                                child: Icon(Icons.arrow_forward_rounded, size: 18, color: c.onPrimary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_status.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _SourceFilterChip(
+                                label: 'All  ${_results.length}',
+                                selected: _filter.isEmpty,
+                                onSelected: () => setState(() => _filter = ''),
+                              ),
+                              const SizedBox(width: 8),
+                              for (final MapEntry(:key, value: s) in _status.entries) ...[
+                                _SourceFilterChip(
+                                  label: switch (s['state']) {
+                                    'loading' => '${s['name']}  …',
+                                    'error' => '${s['name']}  !',
+                                    _ => '${s['name']}  ${s['count']}',
+                                  },
+                                  state: s['state'] as String,
+                                  selected: _filter == key,
+                                  onSelected: s['state'] == 'error'
+                                      ? () => toast('${Api.describe(s['error'])}\n${s['error']}')
+                                      : s['count'] > 0
+                                      ? () => setState(() => _filter = key)
+                                      : null,
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
@@ -176,51 +278,18 @@ class SearchPageState extends State<SearchPage> {
           ),
         ),
 
-        // Live Source Filter Chips with status dots
-        if (_status.isNotEmpty)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
-              children: [
-                _SourceFilterChip(
-                  label: 'All  ${_results.length}',
-                  selected: _filter.isEmpty,
-                  onSelected: () => setState(() => _filter = ''),
-                ),
-                const SizedBox(width: 8),
-                for (final MapEntry(:key, value: s) in _status.entries) ...[
-                  _SourceFilterChip(
-                    label: switch (s['state']) {
-                      'loading' => '${s['name']}  …',
-                      'error' => '${s['name']}  !',
-                      _ => '${s['name']}  ${s['count']}',
-                    },
-                    state: s['state'] as String,
-                    selected: _filter == key,
-                    onSelected: s['state'] == 'error'
-                        ? () => toast('${Api.describe(s['error'])}\n${s['error']}')
-                        : s['count'] > 0
-                        ? () => setState(() => _filter = key)
-                        : null,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ],
-            ),
-          ),
-
         Expanded(child: _body()),
       ],
     );
   }
 
   Widget _body() {
+    final c = Theme.of(context).colorScheme;
     final shown = _shown;
     if (shown.isNotEmpty) {
       return GridView.builder(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 110), // clearance for bottom nav
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 110), // clearance for bottom nav
         gridDelegate: posterGrid(),
         itemCount: shown.length,
         itemBuilder: (context, i) {
@@ -239,12 +308,17 @@ class SearchPageState extends State<SearchPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SakuraBlossom(size: 48, petalColor: Theme.of(context).colorScheme.primary),
+            ScallopBadge(
+              size: 76,
+              lobes: 10,
+              color: c.primaryContainer.withValues(alpha: 0.65),
+              borderColor: c.primary.withValues(alpha: 0.35),
+              child: SakuraBlossom(size: 40, petalColor: c.primary, centerColor: c.tertiary),
+            ),
             const SizedBox(height: 18),
             Text(
               'Searching across sources…',
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: c.onSurfaceVariant),
             ),
           ],
         ),
@@ -294,6 +368,7 @@ class SearchPageState extends State<SearchPage> {
             context,
             'Recent searches',
             Icons.history_rounded,
+            count: _recent.length,
             action: TextButton(onPressed: () => _setRecent([]), child: const Text('Clear')),
           ),
           SliverPadding(
@@ -311,7 +386,7 @@ class SearchPageState extends State<SearchPage> {
           ),
         ],
         if (_trending.isNotEmpty) ...[
-          sectionHeader(context, 'Trending now', Icons.local_fire_department_rounded),
+          sectionHeader(context, 'Trending now', Icons.local_fire_department_rounded, count: _trending.length),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverGrid.builder(

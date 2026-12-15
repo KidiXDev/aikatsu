@@ -250,6 +250,8 @@ void main() {
     await tester.tap(find.text('Add Kyoko'));
     await tester.pump();
     expect(backend.called, 'addRepo');
+    expect(find.text('Installing plugins from Kyoko…'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, isNull);
     expect(tester.widget<IconButton>(updateButton).onPressed, isNull);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Add')).onPressed, isNull);
     final repos = jsonDecode(backend.crateApiGet(method: 'repos', args: '{}')) as List;
@@ -257,12 +259,14 @@ void main() {
     backend.pending!.complete(jsonEncode(repos));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(SwitchListTile, 'New source'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(tester.widget<IconButton>(updateButton).onPressed, isNotNull);
 
     backend.pending = Completer<String>();
     await tester.tap(updateButton);
     await tester.pump();
     expect(backend.called, 'checkPluginUpdates');
+    expect(find.text('Checking for plugin updates…'), findsOneWidget);
     repos[0]['updates'] = 1;
     backend.pending!.complete(jsonEncode(repos));
     await tester.pumpAndSettle();
@@ -275,6 +279,8 @@ void main() {
     await tester.tap(find.byTooltip('Download 1 plugin update'));
     await tester.pump();
     expect(backend.called, 'syncPlugins');
+    expect(find.text('Downloading and installing updates…'), findsOneWidget);
+    expect(tester.widget<IconButton>(updateButton).onPressed, isNull);
     repos[0]['updates'] = 0;
     repos[0]['plugins'][2]['name'] = 'Updated source';
     backend.pending!.complete(jsonEncode({'repos': repos, 'updated': true}));
@@ -308,6 +314,7 @@ void main() {
     backend.pending!.completeError('Offline');
     await tester.pumpAndSettle();
     expect(find.text('Offline'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(tester.widget<IconButton>(updateButton).onPressed, isNotNull);
 
     messenger.currentState!.removeCurrentSnackBar();
@@ -355,6 +362,21 @@ void main() {
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       expect(find.text('https://github.com/user/repo'), findsOneWidget);
+
+      backend.pending = Completer<String>();
+      await tester.enterText(find.byType(TextField), 'https://github.com/KidiXDev/kyoko');
+      await tester.tap(find.widgetWithText(TextButton, 'Add'));
+      await tester.pump();
+      expect(backend.called, 'previewRepo');
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+
+      await tester.tap(find.text('Cancel'));
+      backend.pending!.complete(jsonEncode({'official': true, 'url': 'https://github.com/KidiXDev/kyoko', 'name': 'Kyoko'}));
+      await tester.pumpAndSettle();
+      expect(backend.called, 'previewRepo', reason: 'a late response must not start installing after Cancel');
+      expect(find.widgetWithText(AppBar, 'Plugins'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

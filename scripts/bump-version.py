@@ -17,15 +17,15 @@ def main():
     edits = {
         "Cargo.toml": [r'(\[workspace\.package\]\s*\nversion = ")[^"]+(")'],
         "Cargo.lock": [
-            rf'(\[\[package\]\]\nname = "{name}"\nversion = ")[^"]+(")'
+            rf'(\[\[package\]\]\r?\nname = "{name}"\r?\nversion = ")[^"]+(")'
             for name in ("aikatsu", "aikatsu-core", "aikatsu_mobile")
         ],
-        "mobile/pubspec.yaml": [r"^(version: )[^+\n]+(\+[0-9]+)$"],
+        "mobile/pubspec.yaml": [r"^(version: )[^+\r\n]+(\+[0-9]+\r?)$"],
     }
     updated = {}
     for filename, patterns in edits.items():
         path = root / filename
-        content = path.read_text()
+        content = path.read_bytes().decode("utf-8")
         for pattern in patterns:
             content, count = re.subn(pattern, lambda m: m[1] + version + m[2], content, flags=re.M)
             if count != 1:
@@ -34,7 +34,7 @@ def main():
 
     # Validate every entry before writing any file.
     for path, content in updated.items():
-        path.write_text(content)
+        path.write_bytes(content.encode("utf-8"))
     print(f"Updated Cargo.toml, Cargo.lock and mobile/pubspec.yaml to {version}")
 
 

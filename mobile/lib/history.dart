@@ -87,12 +87,13 @@ class HistorySegmentedControl extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _Tab(
-            label: 'Continue  $continueCount',
-            icon: Icons.play_circle_outline_rounded,
+            label: 'Continue',
+            count: continueCount,
+            icon: Icons.play_circle_filled_rounded,
             selected: !recent,
             onTap: () => onChanged(false),
           ),
-          _Tab(label: 'Recent  $recentCount', icon: Icons.history_rounded, selected: recent, onTap: () => onChanged(true)),
+          _Tab(label: 'Recent', count: recentCount, icon: Icons.history_rounded, selected: recent, onTap: () => onChanged(true)),
         ],
       ),
     );
@@ -100,9 +101,10 @@ class HistorySegmentedControl extends StatelessWidget {
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.label, required this.icon, required this.selected, required this.onTap});
+  const _Tab({required this.label, required this.count, required this.icon, required this.selected, required this.onTap});
 
   final String label;
+  final int count;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
@@ -117,8 +119,12 @@ class _Tab extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(color: selected ? c.primaryContainer : Colors.transparent, borderRadius: BorderRadius.circular(999)),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? c.primaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: selected ? Border.all(color: c.primary.withValues(alpha: 0.35), width: 0.75) : null,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -131,6 +137,23 @@ class _Tab extends StatelessWidget {
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 fontSize: 12.5,
                 color: selected ? c.onPrimaryContainer : c.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: selected ? c.primary.withValues(alpha: 0.25) : c.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontFamily: 'GoogleSansFlex',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: selected ? c.onPrimaryContainer : c.onSurfaceVariant,
+                ),
               ),
             ),
           ],

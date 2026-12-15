@@ -153,6 +153,7 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent), core(std
     mpv_observe_property(m, 0, "pause", MPV_FORMAT_FLAG);
     mpv_observe_property(m, 0, "paused-for-cache", MPV_FORMAT_FLAG);
     mpv_observe_property(m, 0, "idle-active", MPV_FORMAT_FLAG);
+    mpv_observe_property(m, 0, "seekable", MPV_FORMAT_FLAG);
     mpv_observe_property(m, 0, "volume", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m, 0, "speed", MPV_FORMAT_DOUBLE);
     mpv_observe_property(m, 0, "track-list", MPV_FORMAT_STRING); // node props stringify as JSON
@@ -234,6 +235,7 @@ void MpvItem::drainEvents() {
             else if (name == "pause") flag(m_paused, &MpvItem::pausedChanged);
             else if (name == "paused-for-cache") flag(m_buffering, &MpvItem::bufferingChanged);
             else if (name == "idle-active") flag(m_idle, &MpvItem::idleChanged);
+            else if (name == "seekable") flag(m_seekable, &MpvItem::seekableChanged);
             else if (name == "track-list") {
                 m_trackList = p->format == MPV_FORMAT_STRING ? QString::fromUtf8(*static_cast<char **>(p->data)) : "[]";
                 emit trackListChanged();

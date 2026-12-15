@@ -43,12 +43,16 @@ Enable **Autoplay next episode** to continue after a short countdown at the end 
 
 ## Desktop shortcuts
 
+Move the mouse to reveal hidden controls. The volume slider shows the current percentage while you hover or drag. The volume shortcuts show a brief percentage indicator and keep hidden controls out of view.
+
+Hover over the timeline or drag the playhead to see the timestamp and a frame preview when the video supports it. Release the playhead to jump to that point.
+
 | Key | What it does |
 | --- | --- |
 | Space or K | Play or pause |
 | Left / Right, or J / L | Jump back or forward 5 seconds |
 | Shift + Left / Right, or Shift + J / L | Jump back or forward 85 seconds |
-| Up / Down | Change volume |
+| Up / Down | Raise or lower volume by 1 percentage point |
 | M | Mute or unmute |
 | F, or double-click the video | Toggle fullscreen |
 | Ctrl+P | Toggle picture in picture |
