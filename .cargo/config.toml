@@ -1,3 +1,7 @@
 [build]
 # reqwest's HTTP/3 client (Wibufile streaming) is behind an unstable cfg
 rustflags = ["--cfg", "reqwest_unstable"]
+
+[env]
+# Build bundled AWS-LC to keep its libcrypto symbols separate from system OpenSSL.
+AWS_LC_SYS_USE_SYSTEM = "0"
