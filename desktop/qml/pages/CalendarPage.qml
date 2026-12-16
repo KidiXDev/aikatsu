@@ -67,50 +67,146 @@ Item {
         anchors.margins: Theme.padding.extraLarge
         spacing: Theme.spacing.large
 
-        RowLayout {
+        StyledRect {
             Layout.fillWidth: true
-            spacing: Theme.spacing.medium
+            implicitHeight: calHeaderCol.implicitHeight + Theme.padding.largeIncreased * 2
+            radius: Theme.rounding.largeIncreased
+            color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.34 : 0.46)
+            border.width: 1
+            border.color: Qt.alpha(Theme.palette.primary, Theme.dark ? 0.24 : 0.2)
 
-            IconButton {
-                type: IconButton.Tonal
-                icon: "arrow_back"
-                iconSize: 18
-                onClicked: root.StackView.view.pop()
+            SakuraBackdrop {
+                clipRadius: parent.radius
+                blossomSize: 136
             }
-            StyledText {
-                Layout.fillWidth: true
-                text: "Schedule"
-                font: Theme.font.headline.large
-            }
-            Chip {
-                text: "My shows"
-                icon: "bookmark"
-                selected: root.mine
-                clickable: true
-                onClicked: root.mine = !root.mine
-            }
-            IconButton {
-                type: IconButton.Text
-                icon: "refresh"
-                onClicked: root.load(true)
-            }
-        }
 
-        Flow {
-            Layout.fillWidth: true
-            spacing: Theme.spacing.small
+            ColumnLayout {
+                id: calHeaderCol
 
-            Repeater {
-                model: 7
+                anchors.fill: parent
+                anchors.margins: Theme.padding.largeIncreased
+                spacing: Theme.spacing.large
 
-                Chip {
-                    required property int index
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spacing.medium
 
-                    text: Qt.formatDate(root.bounds[index], "ddd d") + (root.week ? `  ${root.airingsOn(index).length}` : "")
-                    icon: index === root.today ? "today" : ""
-                    selected: root.day === index
-                    clickable: true
-                    onClicked: root.day = index
+                    IconButton {
+                        type: IconButton.Tonal
+                        icon: "arrow_back"
+                        iconSize: 18
+                        onClicked: root.StackView.view.pop()
+                    }
+                    ScallopBadge {
+                        size: 46
+                        color: Theme.palette.primary
+                        borderColor: Qt.alpha(Theme.palette.primary, 0.35)
+
+                        MaterialIcon {
+                            text: "calendar_month"
+                            fill: 1
+                            size: 20
+                            color: Theme.palette.onPrimary
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: "Schedule"
+                            font: Theme.font.headline.medium
+                        }
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: `${Qt.formatDate(root.bounds[0], "MMM d")} – ${Qt.formatDate(root.bounds[6], "MMM d")}` + (root.week ? `  ·  ${root.shown.length} airing${root.shown.length === 1 ? "" : "s"} on ${Qt.formatDate(root.bounds[root.day], "dddd")}` : "  ·  This week's AniList airings")
+                            color: Theme.palette.onSurfaceVariant
+                            font: Theme.font.body.medium
+                            elide: Text.ElideRight
+                        }
+                    }
+                    Chip {
+                        text: "My shows"
+                        icon: "bookmark"
+                        selected: root.mine
+                        clickable: true
+                        onClicked: root.mine = !root.mine
+                    }
+                    IconButton {
+                        type: IconButton.Text
+                        icon: "refresh"
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Refresh schedule"
+                        onClicked: root.load(true)
+                    }
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Theme.spacing.small
+
+                    Repeater {
+                        model: 7
+
+                        StyledRect {
+                            id: dayPill
+
+                            required property int index
+                            readonly property bool active: root.day === index
+                            readonly property bool isToday: index === root.today
+                            readonly property int count: root.week ? root.airingsOn(index).length : -1
+
+                            implicitWidth: dayRow.implicitWidth + Theme.padding.large * 2
+                            implicitHeight: 36
+                            radius: Theme.rounding.full
+                            color: active ? Theme.palette.secondaryContainer : Theme.palette.surfaceContainer
+                            border.width: active ? 1.5 : 1
+                            border.color: active ? Theme.palette.primary : isToday ? Qt.alpha(Theme.palette.primary, 0.45) : Qt.alpha(Theme.palette.outlineVariant, 0.45)
+
+                            RowLayout {
+                                id: dayRow
+
+                                anchors.centerIn: parent
+                                spacing: 6
+
+                                MaterialIcon {
+                                    visible: dayPill.isToday
+                                    text: "today"
+                                    size: 13
+                                    fill: dayPill.active ? 1 : 0
+                                    color: dayPill.active ? Theme.palette.onSecondaryContainer : Theme.palette.primary
+                                }
+                                StyledText {
+                                    text: Qt.formatDate(root.bounds[dayPill.index], "ddd d")
+                                    font: Theme.font.label.large
+                                    color: dayPill.active ? Theme.palette.onSecondaryContainer : Theme.palette.onSurface
+                                }
+                                StyledRect {
+                                    visible: dayPill.count >= 0
+                                    implicitWidth: Math.max(20, dayCount.implicitWidth + 8)
+                                    implicitHeight: 18
+                                    radius: Theme.rounding.full
+                                    color: dayPill.active ? Qt.alpha(Theme.palette.onSecondaryContainer, 0.16) : Theme.palette.surfaceContainerHigh
+
+                                    StyledText {
+                                        id: dayCount
+
+                                        anchors.centerIn: parent
+                                        text: String(dayPill.count)
+                                        font: Theme.font.label.small
+                                        color: dayPill.active ? Theme.palette.onSecondaryContainer : Theme.palette.onSurfaceVariant
+                                    }
+                                }
+                            }
+
+                            StateLayer {
+                                radius: Theme.rounding.full
+                                color: dayPill.active ? Theme.palette.onSecondaryContainer : Theme.palette.onSurface
+                                onClicked: root.day = dayPill.index
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -162,6 +258,7 @@ Item {
                 anchors.centerIn: parent
                 visible: root.week !== null || root.failed
                 face: root.failed ? "(×﹏×)" : "(・・ )?"
+                tint: root.failed ? Theme.palette.error : Theme.palette.primary
                 title: root.failed ? "Couldn't load the schedule" : "Nothing airs this day"
 
                 TextButton {

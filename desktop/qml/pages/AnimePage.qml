@@ -239,55 +239,6 @@ Item {
         }
     }
 
-    component SectionHeader: RowLayout {
-        id: secHdr
-
-        property string icon: "info"
-        property string title
-        property string badge: ""
-
-        Layout.fillWidth: true
-        spacing: Theme.spacing.medium
-
-        StyledRect {
-            implicitWidth: 34
-            implicitHeight: 34
-            radius: Theme.rounding.medium
-            color: Theme.palette.secondaryContainer
-
-            MaterialIcon {
-                anchors.centerIn: parent
-                text: secHdr.icon
-                fill: 1
-                size: 16
-                color: Theme.palette.onSecondaryContainer
-            }
-        }
-        StyledText {
-            text: secHdr.title
-            font: Theme.font.headline.small
-        }
-        StyledRect {
-            visible: secHdr.badge !== ""
-            implicitWidth: Math.max(24, secBadgeText.implicitWidth + 12)
-            implicitHeight: 24
-            radius: Theme.rounding.full
-            color: Theme.palette.surfaceContainerHigh
-
-            StyledText {
-                id: secBadgeText
-
-                anchors.centerIn: parent
-                text: secHdr.badge
-                font: Theme.font.label.medium
-                color: Theme.palette.onSurfaceVariant
-            }
-        }
-        Item {
-            Layout.fillWidth: true
-        }
-    }
-
     component FactTile: StyledRect {
         id: factTile
 
@@ -300,6 +251,8 @@ Item {
         implicitHeight: factCol.implicitHeight + Theme.padding.medium * 2
         radius: Theme.rounding.medium
         color: Theme.palette.surfaceContainerHigh
+        border.width: 1
+        border.color: Qt.alpha(Theme.palette.outlineVariant, Theme.dark ? 0.32 : 0.45)
 
         ColumnLayout {
             id: factCol
@@ -377,15 +330,35 @@ Item {
                         }
                     }
                 }
+                // Warm sakura wash when banner art is loading or unavailable.
+                Rectangle {
+                    anchors.fill: parent
+                    visible: banner.status !== Image.Ready
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop {
+                            position: 0
+                            color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.48 : 0.56)
+                        }
+                        GradientStop {
+                            position: 0.6
+                            color: Qt.alpha(Theme.palette.surfaceContainerHigh, 0.72)
+                        }
+                        GradientStop {
+                            position: 1
+                            color: "transparent"
+                        }
+                    }
+                }
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
                         GradientStop {
                             position: 0
-                            color: Qt.alpha(Theme.palette.surface, 0.2)
+                            color: Qt.alpha(Theme.palette.surface, 0.16)
                         }
                         GradientStop {
-                            position: 0.6
+                            position: 0.62
                             color: Qt.alpha(Theme.palette.surface, 0.65)
                         }
                         GradientStop {
@@ -400,13 +373,18 @@ Item {
                         orientation: Gradient.Horizontal
                         GradientStop {
                             position: 0
-                            color: Qt.alpha(Theme.palette.surface, 0.78)
+                            color: Qt.alpha(Theme.palette.surface, 0.72)
                         }
                         GradientStop {
                             position: 0.65
                             color: "transparent"
                         }
                     }
+                }
+
+                SakuraBackdrop {
+                    blossomSize: 190
+                    strength: banner.status === Image.Ready ? 0.55 : 1.05
                 }
 
                 SakuraFall {
@@ -444,6 +422,14 @@ Item {
                         anchors.fill: parent
                         radius: parent.radius
                         level: 4
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Qt.alpha(Theme.palette.outlineVariant, 0.5)
                     }
                 }
 
@@ -1383,7 +1369,7 @@ Item {
                             GridLayout {
                                 visible: (root.meta?.title_romaji ?? "") !== "" || (root.meta?.title_native ?? "") !== "" || (root.meta?.synonyms?.length ?? 0) > 0
                                 Layout.fillWidth: true
-                                columns: Math.max(1, Math.floor((width + columnSpacing) / (280 + columnSpacing)))
+                                columns: Math.max(1, Math.floor((infoGridCol.width + columnSpacing) / (280 + columnSpacing)))
                                 columnSpacing: Theme.spacing.medium
                                 rowSpacing: Theme.spacing.small
 
@@ -1529,7 +1515,7 @@ Item {
                                         if (relCard.modelData.media_type === "MANGA" && relCard.modelData.anilist_id > 0)
                                             Qt.openUrlExternally(`https://anilist.co/manga/${relCard.modelData.anilist_id}`);
                                         else
-                                            root.app.searchFor(relCard.displayTitle);
+                                            root.app.searchFor(relCard.modelData.title_romaji || relCard.modelData.title_english);
                                     }
                                 }
 
@@ -1651,7 +1637,7 @@ Item {
                                     (modelData.episodes ?? 0) > 0 ? `${modelData.episodes} ep` : "",
                                     (modelData.year ?? 0) > 0 ? String(modelData.year) : ""
                                 ].filter(Boolean).join(" · ")
-                                onClicked: root.app.searchFor(recCard.displayTitle)
+                                onClicked: root.app.searchFor(recCard.modelData.title_romaji || recCard.modelData.title_english)
                             }
                         }
                     }

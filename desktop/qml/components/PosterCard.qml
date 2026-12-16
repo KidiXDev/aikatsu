@@ -14,6 +14,7 @@ Item {
     property real progress: -1 // 0..1, hidden when < 0
     property bool hovered: mouse.containsMouse
     readonly property bool active: hovered || activeFocus
+    readonly property bool isScoreBadge: badge.startsWith("★")
 
     signal clicked
     signal rightClicked(real x, real y)
@@ -65,7 +66,7 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: 44
+                height: 48
                 bottomLeftRadius: parent.radius
                 bottomRightRadius: parent.radius
                 gradient: Gradient {
@@ -75,7 +76,7 @@ Item {
                     }
                     GradientStop {
                         position: 1
-                        color: Qt.alpha(Theme.palette.surface, root.progress >= 0 ? 0.82 : 0.45)
+                        color: Qt.alpha(Theme.palette.surface, root.progress >= 0 ? 0.85 : 0.5)
                     }
                 }
             }
@@ -85,12 +86,15 @@ Item {
                 radius: parent.radius
                 color: "transparent"
                 border.width: root.active ? 2 : 1
-                border.color: root.active ? Theme.palette.primary : Qt.alpha(Theme.palette.outlineVariant, 0.35)
+                border.color: root.active ? Theme.palette.primary : Qt.alpha(Theme.palette.outlineVariant, Theme.dark ? 0.4 : 0.55)
 
                 Behavior on border.width {
                     Anim {
                         type: Anim.FastEffects
                     }
+                }
+                Behavior on border.color {
+                    CAnim {}
                 }
             }
 
@@ -99,10 +103,16 @@ Item {
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.margins: Theme.spacing.small
-                implicitWidth: badgeText.implicitWidth + Theme.padding.small * 2
-                implicitHeight: badgeText.implicitHeight + Theme.padding.extraSmall + 2
-                radius: Theme.rounding.small
-                color: Theme.palette.tertiaryContainer
+                implicitWidth: badgeText.implicitWidth + Theme.padding.medium * 1.5
+                implicitHeight: badgeText.implicitHeight + Theme.padding.extraSmall + 4
+                radius: Theme.rounding.full
+                color: root.isScoreBadge
+                    ? Qt.alpha(Theme.palette.tertiaryContainer, 0.95)
+                    : Qt.alpha(Theme.palette.surfaceContainerHighest, Theme.dark ? 0.92 : 0.94)
+                border.width: 1
+                border.color: root.isScoreBadge
+                    ? Qt.alpha(Theme.palette.tertiary, 0.45)
+                    : Qt.alpha(Theme.palette.outlineVariant, 0.55)
 
                 Elevation {
                     z: -1
@@ -117,7 +127,7 @@ Item {
                     anchors.centerIn: parent
                     text: root.badge
                     font: Theme.font.label.medium
-                    color: Theme.palette.onTertiaryContainer
+                    color: root.isScoreBadge ? Theme.palette.onTertiaryContainer : Theme.palette.onSurface
                 }
             }
 
@@ -128,7 +138,7 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.margins: Theme.spacing.small + 2
                 value: root.progress
-                trackColor: Qt.alpha(Theme.palette.surfaceContainerHighest, 0.75)
+                trackColor: Qt.alpha(Theme.palette.surfaceContainerHighest, 0.78)
             }
 
             StyledRect {

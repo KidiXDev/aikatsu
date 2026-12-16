@@ -141,14 +141,12 @@ Item {
             }
 
             StateBand {
-                StyledRect {
-                    implicitWidth: 44
-                    implicitHeight: 44
-                    radius: Theme.rounding.medium
+                ScallopBadge {
+                    size: 48
                     color: Theme.palette.primary
+                    borderColor: Qt.alpha(Theme.palette.primary, 0.35)
 
                     MaterialIcon {
-                        anchors.centerIn: parent
                         text: "extension"
                         fill: 1
                         size: 20
@@ -164,7 +162,7 @@ Item {
                         Layout.fillWidth: true
                         text: root.syncing ? root.operationStatus : root.repos.length === 0
                             ? "No plugin repositories installed"
-                            : `${root.totalPlugins} source${root.totalPlugins === 1 ? "" : "s"} across ${root.repos.length} repo${root.repos.length === 1 ? "" : "s"}` + (root.updates > 0 ? `  ·  ${root.updates} update${root.updates === 1 ? "" : "s"} available` : "")
+                            : `${root.totalPlugins} source${root.totalPlugins === 1 ? "" : "s"}  ·  ${root.repos.length} repo${root.repos.length === 1 ? "" : "s"}`
                         font: Theme.font.title.medium
                         elide: Text.ElideRight
                     }
@@ -172,7 +170,7 @@ Item {
                         Layout.fillWidth: true
                         visible: !root.syncing
                         text: root.updates > 0
-                            ? "Updates are ready to download and install."
+                            ? `${root.updates} update${root.updates === 1 ? "" : "s"} ready to download and install.`
                             : "Plugin repositories provide site scrapers for Search and video playback."
                         color: root.updates > 0 ? Theme.palette.primary : Theme.palette.onSurfaceVariant
                         font: Theme.font.body.medium
@@ -272,6 +270,8 @@ Item {
                         implicitHeight: pluginCol.implicitHeight
                         radius: Theme.rounding.largeIncreased
                         color: Theme.palette.surfaceContainer
+                        border.width: 1
+                        border.color: Qt.alpha(Theme.palette.outlineVariant, Theme.dark ? 0.35 : 0.5)
 
                         ColumnLayout {
                             id: pluginCol

@@ -105,14 +105,12 @@ Item {
                 }
 
                 StateBand {
-                    StyledRect {
-                        implicitWidth: 44
-                        implicitHeight: 44
-                        radius: Theme.rounding.medium
+                    ScallopBadge {
+                        size: 48
                         color: Theme.palette.primary
+                        borderColor: Qt.alpha(Theme.palette.primary, 0.35)
 
                         MaterialIcon {
-                            anchors.centerIn: parent
                             text: "video_library"
                             fill: 1
                             size: 20
@@ -169,8 +167,10 @@ Item {
                 series: root.history
             }
 
-            Section {
+            SectionHeader {
                 visible: root.watchlist.length > 0
+                Layout.leftMargin: Theme.padding.extraLarge
+                Layout.rightMargin: Theme.padding.extraLarge
                 icon: "bookmark"
                 title: "Watchlist"
                 count: root.watchlist.length
@@ -221,8 +221,10 @@ Item {
                 }
             }
 
-            Section {
+            SectionHeader {
                 visible: root.library.series.length > 0 || root.library.folders.length > 0
+                Layout.leftMargin: Theme.padding.extraLarge
+                Layout.rightMargin: Theme.padding.extraLarge
                 icon: "folder"
                 title: "Your folders"
                 count: root.library.series.length
@@ -279,63 +281,6 @@ Item {
                 title: "Bring your own anime"
                 message: "Add a folder of videos and pick which anime it is. Episodes play here with your progress saved."
             }
-        }
-    }
-
-    component Section: RowLayout {
-        id: section
-
-        property string icon
-        property string title
-        property int count: -1
-        default property alias trailing: trail.data
-
-        Layout.fillWidth: true
-        Layout.leftMargin: Theme.padding.extraLarge
-        Layout.rightMargin: Theme.padding.extraLarge
-        spacing: Theme.spacing.medium
-
-        StyledRect {
-            implicitWidth: 34
-            implicitHeight: 34
-            radius: Theme.rounding.medium
-            color: Theme.palette.secondaryContainer
-
-            MaterialIcon {
-                anchors.centerIn: parent
-                text: section.icon
-                fill: 1
-                size: 16
-                color: Theme.palette.onSecondaryContainer
-            }
-        }
-        StyledText {
-            text: section.title
-            font: Theme.font.title.large
-        }
-        StyledRect {
-            visible: section.count >= 0
-            implicitWidth: Math.max(24, countLabel.implicitWidth + 10)
-            implicitHeight: 22
-            radius: Theme.rounding.full
-            color: Theme.palette.surfaceContainerHigh
-
-            StyledText {
-                id: countLabel
-
-                anchors.centerIn: parent
-                text: String(section.count)
-                font: Theme.font.label.medium
-                color: Theme.palette.onSurfaceVariant
-            }
-        }
-        Item {
-            Layout.fillWidth: true
-        }
-        RowLayout {
-            id: trail
-
-            spacing: Theme.spacing.small
         }
     }
 

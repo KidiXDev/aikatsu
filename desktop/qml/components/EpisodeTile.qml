@@ -21,16 +21,23 @@ StyledRect {
     signal clicked
     signal rightClicked(real x, real y)
 
-    implicitHeight: 68
+    implicitHeight: 70
     radius: Theme.rounding.large
-    color: current ? Theme.palette.secondaryContainer : hovered ? Theme.palette.surfaceContainerHigh : Theme.palette.surfaceContainer
-    border.width: activeFocus ? 2 : current ? 0 : 1
-    border.color: activeFocus ? Theme.palette.primary : hovered ? Theme.palette.outline : Qt.alpha(Theme.palette.outlineVariant, 0.5)
+    color: current ? Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.55 : 0.65) : hovered ? Theme.palette.surfaceContainerHigh : Theme.palette.surfaceContainer
+    border.width: activeFocus ? 2 : current ? 1.5 : 1
+    border.color: activeFocus ? Theme.palette.primary : current ? Qt.alpha(Theme.palette.primary, 0.65) : hovered ? Theme.palette.outline : Qt.alpha(Theme.palette.outlineVariant, 0.45)
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: `${title || `Episode ${num}`}, ${completed ? "Watched" : current ? "Up next" : `Episode ${num}`}`
     Keys.onReturnPressed: clicked()
     Keys.onSpacePressed: clicked()
+
+    SakuraBackdrop {
+        visible: root.current
+        clipRadius: root.radius
+        blossomSize: 78
+        strength: 0.8
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -38,26 +45,40 @@ StyledRect {
         anchors.rightMargin: Theme.padding.medium
         spacing: Theme.spacing.medium
 
-        StyledRect {
+        Item {
             implicitWidth: 44
             implicitHeight: 44
-            radius: Theme.rounding.medium
-            color: root.completed || root.current ? Theme.palette.primary : root.hovered ? Theme.palette.secondaryContainer : Theme.palette.surfaceContainerHighest
 
-            StyledText {
-                anchors.centerIn: parent
-                visible: !root.completed
-                text: String(root.num)
-                font: Theme.font.title.medium
-                color: root.current ? Theme.palette.onPrimary : root.hovered ? Theme.palette.onSecondaryContainer : Theme.palette.onSurface
-            }
-            MaterialIcon {
-                anchors.centerIn: parent
+            ScallopBadge {
                 visible: root.completed
-                text: "check"
-                weight: 700
-                size: 16
-                color: Theme.palette.onPrimary
+                anchors.centerIn: parent
+                size: 44
+                lobes: 8
+                depth: 0.095
+                color: Theme.palette.primary
+
+                MaterialIcon {
+                    text: "check"
+                    weight: 700
+                    size: 16
+                    color: Theme.palette.onPrimary
+                }
+            }
+
+            StyledRect {
+                visible: !root.completed
+                anchors.fill: parent
+                radius: Theme.rounding.medium
+                color: root.current ? Theme.palette.primary : root.hovered ? Theme.palette.secondaryContainer : Theme.palette.surfaceContainerHighest
+                border.width: root.current ? 0 : 1
+                border.color: root.hovered ? Qt.alpha(Theme.palette.primary, 0.35) : Qt.alpha(Theme.palette.outlineVariant, 0.4)
+
+                StyledText {
+                    anchors.centerIn: parent
+                    text: String(root.num)
+                    font: Theme.font.title.medium
+                    color: root.current ? Theme.palette.onPrimary : root.hovered ? Theme.palette.onSecondaryContainer : Theme.palette.onSurface
+                }
             }
         }
 
@@ -77,10 +98,26 @@ StyledRect {
                     elide: Text.ElideRight
                 }
                 StyledRect {
+                    visible: root.current && !root.completed
+                    implicitWidth: nextLabel.implicitWidth + 12
+                    implicitHeight: nextLabel.implicitHeight + 4
+                    radius: Theme.rounding.full
+                    color: Theme.palette.primary
+
+                    StyledText {
+                        id: nextLabel
+
+                        anchors.centerIn: parent
+                        text: "Next"
+                        font: Theme.font.label.small
+                        color: Theme.palette.onPrimary
+                    }
+                }
+                StyledRect {
                     visible: root.filler || root.recap
-                    implicitWidth: badge.implicitWidth + 10
+                    implicitWidth: badge.implicitWidth + 12
                     implicitHeight: badge.implicitHeight + 4
-                    radius: Theme.rounding.extraSmall
+                    radius: Theme.rounding.full
                     color: Theme.palette.tertiaryContainer
 
                     StyledText {
@@ -97,7 +134,7 @@ StyledRect {
                 visible: !root.fraction || root.completed
                 text: root.completed ? "Watched" : root.current ? "Up next" : `Episode ${root.num}`
                 font: Theme.font.label.medium
-                color: root.current ? Qt.alpha(Theme.palette.onSecondaryContainer, 0.8) : Theme.palette.onSurfaceVariant
+                color: root.current ? Theme.palette.primary : Theme.palette.onSurfaceVariant
             }
             RowLayout {
                 visible: root.fraction > 0 && !root.completed

@@ -25,7 +25,7 @@ T.Popup {
     margins: Theme.spacing.small // keep inside the window
 
     T.Overlay.modal: Rectangle {
-        color: Qt.alpha(Theme.palette.scrim, 0.45)
+        color: Qt.alpha(Theme.palette.scrim, 0.5)
 
         Behavior on opacity {
             Anim {
@@ -59,6 +59,8 @@ T.Popup {
     background: StyledRect {
         radius: Theme.rounding.extraLarge
         color: Theme.palette.surfaceContainerHigh
+        border.width: 1
+        border.color: Qt.alpha(Theme.palette.outlineVariant, Theme.dark ? 0.45 : 0.6)
 
         Elevation {
             z: -1
@@ -71,12 +73,19 @@ T.Popup {
     contentItem: ColumnLayout {
         spacing: Theme.spacing.large
 
-        MaterialIcon {
+        ScallopBadge {
             Layout.alignment: Qt.AlignHCenter
             visible: root.icon !== ""
-            text: root.icon
-            size: 18
-            color: Theme.palette.secondary
+            size: 48
+            color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.55 : 0.7)
+            borderColor: Qt.alpha(Theme.palette.primary, 0.3)
+
+            MaterialIcon {
+                text: root.icon
+                fill: 1
+                size: 20
+                color: Theme.palette.secondary
+            }
         }
         StyledText {
             Layout.fillWidth: true

@@ -27,68 +27,85 @@ StyledDialog {
                 text: g
             }))].filter(c => c)
 
-    width: Math.min(640, parent ? parent.width - 48 : 640)
+    width: Math.min(660, parent ? parent.width - 48 : 660)
 
-    RowLayout {
+    StyledRect {
         Layout.fillWidth: true
-        spacing: Theme.spacing.extraLarge
+        implicitHeight: headerRow.implicitHeight + Theme.padding.large * 2
+        radius: Theme.rounding.largeIncreased
+        color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.34 : 0.45)
+        border.width: 1
+        border.color: Qt.alpha(Theme.palette.primary, Theme.dark ? 0.24 : 0.2)
 
-        ClippedImage {
-            Layout.alignment: Qt.AlignTop
-            Layout.preferredWidth: 120
-            Layout.preferredHeight: 174
-            radius: Theme.rounding.large
-            source: root.m.cover ?? ""
-
-            Elevation {
-                z: -1
-                anchors.fill: parent
-                radius: parent.radius
-                level: 3
-            }
+        SakuraBackdrop {
+            clipRadius: parent.radius
+            blossomSize: 108
         }
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
-            spacing: Theme.spacing.small
 
-            StyledText {
-                Layout.fillWidth: true
-                text: root.name
-                font: Theme.font.headline.small
-                wrapMode: Text.Wrap
-                maximumLineCount: 3
-                elide: Text.ElideRight
+        RowLayout {
+            id: headerRow
+
+            anchors.fill: parent
+            anchors.margins: Theme.padding.large
+            spacing: Theme.spacing.largeIncreased
+
+            ClippedImage {
+                Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: 116
+                Layout.preferredHeight: 168
+                radius: Theme.rounding.large
+                source: root.m.cover ?? ""
+
+                Elevation {
+                    z: -1
+                    anchors.fill: parent
+                    radius: parent.radius
+                    level: 3
+                }
             }
-            StyledText {
+            ColumnLayout {
                 Layout.fillWidth: true
-                visible: text !== ""
-                text: [root.m.title_romaji, root.m.title_native].filter(t => t && t !== root.name).join("  ·  ")
-                color: Theme.palette.onSurfaceVariant
-                wrapMode: Text.Wrap
-            }
-            StyledText {
-                visible: text !== ""
-                text: root.item?.note ?? ""
-                font: Theme.font.label.large
-                color: Theme.palette.primary
-            }
-            Flow {
-                Layout.fillWidth: true
-                Layout.topMargin: Theme.spacing.small
+                Layout.alignment: Qt.AlignTop
                 spacing: Theme.spacing.small
 
-                Repeater {
-                    model: root.chips
+                StyledText {
+                    Layout.fillWidth: true
+                    text: root.name
+                    font: Theme.font.headline.small
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: [root.m.title_romaji, root.m.title_native].filter(t => t && t !== root.name).join("  ·  ")
+                    color: Theme.palette.onSurfaceVariant
+                    wrapMode: Text.Wrap
+                }
+                StyledText {
+                    visible: text !== ""
+                    text: root.item?.note ?? ""
+                    font: Theme.font.label.large
+                    color: Theme.palette.primary
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.topMargin: Theme.spacing.extraSmall
+                    spacing: Theme.spacing.small
 
-                    Chip {
-                        required property var modelData
+                    Repeater {
+                        model: root.chips
 
-                        text: modelData.text
-                        icon: modelData.icon ?? ""
-                        selected: modelData.accent ?? false
-                        tint: Theme.palette.tertiaryContainer
-                        onTint: Theme.palette.onTertiaryContainer
+                        Chip {
+                            required property var modelData
+
+                            text: modelData.text
+                            icon: modelData.icon ?? ""
+                            selected: modelData.accent ?? false
+                            tint: Theme.palette.tertiaryContainer
+                            onTint: Theme.palette.onTertiaryContainer
+                        }
                     }
                 }
             }
@@ -103,7 +120,7 @@ StyledDialog {
         wrapMode: Text.Wrap
         maximumLineCount: 8
         elide: Text.ElideRight
-        lineHeight: 1.15
+        lineHeight: 1.2
     }
 
     actions: [

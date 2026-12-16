@@ -2,14 +2,14 @@ import QtQuick
 import QtQuick.Shapes
 import Aikatsu
 
-// Rounded image with a placeholder while loading.
+// Rounded image with a warm sakura blossom placeholder while loading or missing.
 Item {
     id: root
 
     property alias source: img.source
     property alias status: img.status
     property real radius: Theme.rounding.medium
-    property color placeholder: Theme.palette.surfaceContainerHighest
+    property color placeholder: Theme.palette.surfaceContainerHigh
 
     Rectangle {
         anchors.fill: parent
@@ -17,12 +17,24 @@ Item {
         color: root.placeholder
         visible: img.status !== Image.Ready
 
-        MaterialIcon {
+        SakuraBlossom {
             anchors.centerIn: parent
-            text: img.status === Image.Error ? "broken_image" : "image"
+            size: Math.max(20, Math.min(44, Math.min(root.width, root.height) * 0.34))
+            petalColor: Theme.palette.primary
+            centerColor: Theme.palette.secondary
+            innerDotColor: Theme.palette.onPrimary
+            opacity: img.status === Image.Error ? 0.14 : 0.26
+        }
+
+        MaterialIcon {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Theme.spacing.small
+            visible: img.status === Image.Error && root.width >= 64
+            text: "broken_image"
             color: Theme.palette.onSurfaceVariant
-            opacity: 0.4
-            size: Math.max(8, Math.min(28, root.height / 4))
+            opacity: 0.45
+            size: 14
         }
     }
 

@@ -59,14 +59,12 @@ Item {
             }
 
             StateBand {
-                StyledRect {
-                    implicitWidth: 44
-                    implicitHeight: 44
-                    radius: Theme.rounding.medium
+                ScallopBadge {
+                    size: 48
                     color: Theme.palette.primary
+                    borderColor: Qt.alpha(Theme.palette.primary, 0.35)
 
                     MaterialIcon {
-                        anchors.centerIn: parent
                         text: "folder"
                         fill: 1
                         size: 20
@@ -107,6 +105,8 @@ Item {
                 implicitHeight: folderList.implicitHeight
                 radius: Theme.rounding.largeIncreased
                 color: Theme.palette.surfaceContainer
+                border.width: 1
+                border.color: Qt.alpha(Theme.palette.outlineVariant, Theme.dark ? 0.35 : 0.5)
 
                 ColumnLayout {
                     id: folderList
