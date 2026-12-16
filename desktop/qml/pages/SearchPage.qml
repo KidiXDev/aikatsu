@@ -300,7 +300,7 @@ Item {
 
                     Chip {
                         required property string modelData
-                        readonly property var st: root.status[modelData]
+                        readonly property var st: root.status[modelData] ?? ({ name: "", state: "", count: 0, error: "" })
 
                         text: st.state === "loading" ? `${st.name}  …` : st.state === "error" ? `${st.name}  !` : `${st.name}  ${st.count}`
                         icon: st.state === "error" ? "error" : st.state === "loading" ? "hourglass_top" : ""
