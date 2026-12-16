@@ -1369,7 +1369,7 @@ Item {
                             GridLayout {
                                 visible: (root.meta?.title_romaji ?? "") !== "" || (root.meta?.title_native ?? "") !== "" || (root.meta?.synonyms?.length ?? 0) > 0
                                 Layout.fillWidth: true
-                                columns: Math.max(1, Math.floor((width + columnSpacing) / (280 + columnSpacing)))
+                                columns: Math.max(1, Math.floor((infoGridCol.width + columnSpacing) / (280 + columnSpacing)))
                                 columnSpacing: Theme.spacing.medium
                                 rowSpacing: Theme.spacing.small
 
