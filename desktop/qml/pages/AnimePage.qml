@@ -1529,7 +1529,7 @@ Item {
                                         if (relCard.modelData.media_type === "MANGA" && relCard.modelData.anilist_id > 0)
                                             Qt.openUrlExternally(`https://anilist.co/manga/${relCard.modelData.anilist_id}`);
                                         else
-                                            root.app.searchFor(relCard.displayTitle);
+                                            root.app.searchFor(relCard.modelData.title_romaji || relCard.modelData.title_english);
                                     }
                                 }
 
@@ -1651,7 +1651,7 @@ Item {
                                     (modelData.episodes ?? 0) > 0 ? `${modelData.episodes} ep` : "",
                                     (modelData.year ?? 0) > 0 ? String(modelData.year) : ""
                                 ].filter(Boolean).join(" · ")
-                                onClicked: root.app.searchFor(recCard.displayTitle)
+                                onClicked: root.app.searchFor(recCard.modelData.title_romaji || recCard.modelData.title_english)
                             }
                         }
                     }
