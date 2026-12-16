@@ -149,86 +149,131 @@ Item {
         anchors.margins: Theme.padding.extraLarge
         spacing: Theme.spacing.large
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.spacing.medium
-
-            StyledText {
-                Layout.fillWidth: true
-                text: "Search"
-                font: Theme.font.headline.large
-            }
-            StyledText {
-                text: root.enabledSources.length === 0 ? "No sources active" : `${root.enabledSources.length} source${root.enabledSources.length === 1 ? "" : "s"} active`
-                color: root.enabledSources.length === 0 ? Theme.palette.error : Theme.palette.onSurfaceVariant
-                font: Theme.font.label.large
-            }
-            IconTextButton {
-                type: root.enabledSources.length === 0 ? TextButton.Tonal : TextButton.Text
-                icon: "extension"
-                text: "Plugins"
-                onClicked: root.app.openPlugins()
-            }
-        }
-
         StyledRect {
             Layout.fillWidth: true
-            Layout.maximumWidth: 760
-            implicitHeight: 56
-            radius: Theme.rounding.full
-            color: field.activeFocus ? Theme.palette.surfaceContainerHighest : Theme.palette.surfaceContainerHigh
-            border.width: field.activeFocus ? 2 : 1
-            border.color: field.activeFocus ? Theme.palette.primary : Qt.alpha(Theme.palette.outlineVariant, 0.5)
+            implicitHeight: searchHeaderCol.implicitHeight + Theme.padding.largeIncreased * 2
+            radius: Theme.rounding.largeIncreased
+            color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.34 : 0.46)
+            border.width: 1
+            border.color: Qt.alpha(Theme.palette.primary, Theme.dark ? 0.24 : 0.2)
 
-            RowLayout {
+            SakuraBackdrop {
+                clipRadius: parent.radius
+                blossomSize: 132
+            }
+
+            ColumnLayout {
+                id: searchHeaderCol
+
                 anchors.fill: parent
-                anchors.leftMargin: Theme.padding.largeIncreased
-                anchors.rightMargin: Theme.padding.small
-                spacing: Theme.spacing.medium
+                anchors.margins: Theme.padding.largeIncreased
+                spacing: Theme.spacing.large
 
-                MaterialIcon {
-                    text: "search"
-                    size: 18
-                    color: field.activeFocus ? Theme.palette.primary : Theme.palette.onSurfaceVariant
-                }
-                TextFieldBase {
-                    id: field
-
+                RowLayout {
                     Layout.fillWidth: true
-                    placeholderText: "Search anime by English or Japanese title…"
-                    focus: true
-                    onAccepted: root.search(text)
+                    spacing: Theme.spacing.large
 
-                    StyledText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !field.text
-                        text: field.placeholderText
-                        color: Theme.palette.onSurfaceVariant
-                        font: field.font
+                    ScallopBadge {
+                        size: 46
+                        color: root.enabledSources.length > 0 ? Theme.palette.primary : Theme.palette.surfaceContainerHighest
+                        borderColor: Qt.alpha(Theme.palette.primary, 0.32)
+
+                        MaterialIcon {
+                            text: "search"
+                            fill: 1
+                            size: 20
+                            color: root.enabledSources.length > 0 ? Theme.palette.onPrimary : Theme.palette.onSurfaceVariant
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: "Search"
+                            font: Theme.font.headline.medium
+                        }
+                        StyledText {
+                            Layout.fillWidth: true
+                            text: root.enabledSources.length === 0
+                                ? "No sources active — add a plugin repository to start searching"
+                                : `Searching across ${root.enabledSources.length} active source${root.enabledSources.length === 1 ? "" : "s"}`
+                            color: root.enabledSources.length === 0 ? Theme.palette.error : Theme.palette.onSurfaceVariant
+                            font: Theme.font.body.medium
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    IconTextButton {
+                        type: root.enabledSources.length === 0 ? TextButton.Tonal : TextButton.Text
+                        icon: "extension"
+                        text: "Plugins"
+                        onClicked: root.app.openPlugins()
                     }
                 }
-                Loading {
-                    visible: root.searching
-                    size: 24
-                }
-                IconButton {
-                    visible: field.text !== ""
-                    type: IconButton.Text
-                    icon: "close"
-                    onClicked: {
-                        field.text = "";
-                        root.requestId++;
-                        root.query = "";
-                        root.results = [];
-                        root.status = {};
-                        root.searching = false;
-                        field.forceActiveFocus();
+
+                StyledRect {
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 860
+                    implicitHeight: 54
+                    radius: Theme.rounding.full
+                    color: field.activeFocus ? Theme.palette.surfaceContainerHighest : Theme.palette.surfaceContainer
+                    border.width: field.activeFocus ? 2 : 1
+                    border.color: field.activeFocus ? Theme.palette.primary : Qt.alpha(Theme.palette.outlineVariant, Theme.dark ? 0.55 : 0.65)
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.padding.largeIncreased
+                        anchors.rightMargin: Theme.padding.small
+                        spacing: Theme.spacing.medium
+
+                        MaterialIcon {
+                            text: "search"
+                            size: 18
+                            color: field.activeFocus ? Theme.palette.primary : Theme.palette.onSurfaceVariant
+                        }
+                        TextFieldBase {
+                            id: field
+
+                            Layout.fillWidth: true
+                            placeholderText: "Search anime by English or Japanese title…"
+                            focus: true
+                            onAccepted: root.search(text)
+
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !field.text
+                                text: field.placeholderText
+                                color: Theme.palette.onSurfaceVariant
+                                font: field.font
+                            }
+                        }
+                        Loading {
+                            visible: root.searching
+                            size: 24
+                        }
+                        IconButton {
+                            visible: field.text !== ""
+                            type: IconButton.Text
+                            icon: "close"
+                            onClicked: {
+                                field.text = "";
+                                root.requestId++;
+                                root.query = "";
+                                root.results = [];
+                                root.status = {};
+                                root.searching = false;
+                                field.forceActiveFocus();
+                            }
+                        }
+                        IconButton {
+                            icon: "arrow_forward"
+                            disabled: field.text.trim().length < 2
+                            onClicked: root.search(field.text)
+                        }
                     }
-                }
-                IconButton {
-                    icon: "arrow_forward"
-                    disabled: field.text.trim().length < 2
-                    onClicked: root.search(field.text)
                 }
             }
         }
@@ -348,10 +393,11 @@ Item {
                 width: idleGrid.width
                 spacing: Theme.spacing.medium
 
-                Heading {
+                SectionHeader {
                     visible: root.recent.length > 0
                     icon: "history"
                     title: "Recent searches"
+                    count: root.recent.length
 
                     TextButton {
                         type: TextButton.Text
@@ -378,11 +424,12 @@ Item {
                         }
                     }
                 }
-                Heading {
+                SectionHeader {
                     Layout.bottomMargin: Theme.spacing.small
                     visible: root.trending.length > 0
                     icon: "local_fire_department"
                     title: "Trending now"
+                    count: root.trending.length
                 }
             }
 
@@ -443,36 +490,6 @@ Item {
                 visible: root.searching
                 size: 56
             }
-        }
-    }
-
-    component Heading: RowLayout {
-        id: heading
-
-        property string icon
-        property string title
-
-        Layout.fillWidth: true
-        spacing: Theme.spacing.medium
-
-        StyledRect {
-            implicitWidth: 34
-            implicitHeight: 34
-            radius: Theme.rounding.medium
-            color: Theme.palette.secondaryContainer
-
-            MaterialIcon {
-                anchors.centerIn: parent
-                text: heading.icon
-                fill: 1
-                size: 16
-                color: Theme.palette.onSecondaryContainer
-            }
-        }
-        StyledText {
-            Layout.fillWidth: true
-            text: heading.title
-            font: Theme.font.title.large
         }
     }
 }

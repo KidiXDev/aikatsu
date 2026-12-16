@@ -197,14 +197,12 @@ Item {
             RowLayout {
                 spacing: Theme.spacing.large
 
-                StyledRect {
-                    implicitWidth: 52
-                    implicitHeight: 52
-                    radius: Theme.rounding.large
+                ScallopBadge {
+                    size: 54
                     color: Theme.palette.secondaryContainer
+                    borderColor: Qt.alpha(Theme.palette.primary, Theme.dark ? 0.3 : 0.24)
 
                     MaterialIcon {
-                        anchors.centerIn: parent
                         text: root.rooms[roomRoot.index].icon
                         fill: 1
                         size: 20
@@ -227,7 +225,14 @@ Item {
         Layout.fillWidth: true
         implicitHeight: bandRow.implicitHeight + Theme.padding.largeIncreased * 2
         radius: Theme.rounding.largeIncreased
-        color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.4 : 0.5)
+        color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.36 : 0.48)
+        border.width: 1
+        border.color: Qt.alpha(Theme.palette.primary, Theme.dark ? 0.24 : 0.2)
+
+        SakuraBackdrop {
+            clipRadius: parent.radius
+            blossomSize: 118
+        }
 
         RowLayout {
             id: bandRow
@@ -259,6 +264,8 @@ Item {
             implicitHeight: list.implicitHeight
             radius: Theme.rounding.largeIncreased
             color: Theme.palette.surfaceContainer
+            border.width: 1
+            border.color: Qt.alpha(Theme.palette.outlineVariant, Theme.dark ? 0.35 : 0.5)
 
             ColumnLayout {
                 id: list
@@ -424,8 +431,8 @@ Item {
         Layout.preferredHeight: 84
         radius: Theme.rounding.large
         color: selected ? Theme.palette.secondaryContainer : Theme.palette.surfaceContainer
-        border.width: activeFocus ? 2 : 0
-        border.color: Theme.palette.primary
+        border.width: activeFocus ? 2 : 1
+        border.color: activeFocus ? Theme.palette.primary : selected ? Qt.alpha(Theme.palette.primary, 0.35) : Qt.alpha(Theme.palette.outlineVariant, Theme.dark ? 0.35 : 0.5)
         activeFocusOnTab: true
         Keys.onSpacePressed: picked()
         Keys.onReturnPressed: picked()
@@ -842,6 +849,22 @@ Item {
             implicitWidth: 280
             color: Theme.palette.surfaceContainerLow
 
+            SakuraBackdrop {
+                bottomRight: true
+                alignLeft: true
+                blossomSize: 168
+                strength: 0.72
+            }
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                width: 1
+                color: Theme.palette.outlineVariant
+                opacity: Theme.dark ? 0.32 : 0.45
+            }
+
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: Theme.padding.large
@@ -961,6 +984,24 @@ Item {
 
                 Item {
                     Layout.fillHeight: true
+                }
+
+                RowLayout {
+                    Layout.leftMargin: Theme.padding.small
+                    Layout.bottomMargin: Theme.padding.extraSmall
+                    spacing: Theme.spacing.small
+                    opacity: 0.72
+
+                    SakuraBlossom {
+                        size: 16
+                        petalColor: Theme.palette.primary
+                        centerColor: Theme.palette.tertiary
+                    }
+                    StyledText {
+                        text: `Aikatsu ${root.version}`
+                        font: Theme.font.label.medium
+                        color: Theme.palette.onSurfaceVariant
+                    }
                 }
             }
         }

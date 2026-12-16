@@ -512,13 +512,18 @@ ApplicationWindow {
                 onJoin: joinDialog.open()
             }
 
-            StackView {
-                id: stack
-
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                clip: true
-                initialItem: tabs
+
+                AmbientBackground {}
+
+                StackView {
+                    id: stack
+
+                    anchors.fill: parent
+                    clip: true
+                    initialItem: tabs
 
                 pushEnter: Transition {
                     Anim {
@@ -560,6 +565,7 @@ ApplicationWindow {
                         to: 0
                         type: Anim.FastEffects
                     }
+                }
                 }
             }
         }

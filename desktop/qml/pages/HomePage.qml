@@ -141,99 +141,174 @@ Item {
             spacing: Theme.spacing.extraLarge
 
             Item {
+                id: heroFrame
+
+                readonly property real cornerRadius: Theme.rounding.extraLarge
+
                 Layout.fillWidth: true
-                Layout.preferredHeight: 390
+                Layout.leftMargin: Theme.padding.extraLarge
+                Layout.rightMargin: Theme.padding.extraLarge
+                Layout.topMargin: Theme.padding.largeIncreased
+                Layout.preferredHeight: 348
 
-                ClippedImage {
-                    id: banner
+                Elevation {
+                    anchors.fill: parent
+                    radius: heroFrame.cornerRadius
+                    level: 3
+                }
+
+                Rectangle {
+                    id: heroMask
 
                     anchors.fill: parent
-                    radius: 0
-                    source: root.bannerSource
+                    radius: heroFrame.cornerRadius
                     visible: false
+                    layer.enabled: true
                 }
 
-                MultiEffect {
+                Item {
                     anchors.fill: parent
-                    source: banner
-                    autoPaddingEnabled: false // the padded blur halo shows as a line under the hero
-                    blurEnabled: true
-                    blur: (root.hero ? root.heroMeta?.banner : root.spotlight?.banner) ? 0.15 : 0.9
-                    blurMax: 48
-                    saturation: 0.1
-                    opacity: banner.status === Image.Ready ? 1 : 0
+                    layer.enabled: true
+                    layer.effect: MultiEffect {
+                        maskEnabled: true
+                        maskSource: heroMask
+                        maskThresholdMin: 0.5
+                        maskSpreadAtMin: 1
+                    }
 
-                    Behavior on opacity {
-                        Anim {
-                            type: Anim.SlowEffects
+                    Rectangle {
+                        anchors.fill: parent
+                        color: Theme.palette.surfaceContainer
+                    }
+
+                    ClippedImage {
+                        id: banner
+
+                        anchors.fill: parent
+                        radius: 0
+                        source: root.bannerSource
+                        visible: false
+                    }
+
+                    MultiEffect {
+                        anchors.fill: parent
+                        source: banner
+                        autoPaddingEnabled: false // the padded blur halo shows as a line under the hero
+                        blurEnabled: true
+                        blur: (root.hero ? root.heroMeta?.banner : root.spotlight?.banner) ? 0.14 : 0.85
+                        blurMax: 48
+                        saturation: 0.12
+                        opacity: banner.status === Image.Ready ? 1 : 0
+
+                        Behavior on opacity {
+                            Anim {
+                                type: Anim.SlowEffects
+                            }
                         }
+                    }
+
+                    // Warm sakura band when art is loading or absent.
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: banner.status !== Image.Ready
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop {
+                                position: 0
+                                color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.52 : 0.62)
+                            }
+                            GradientStop {
+                                position: 0.58
+                                color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.24 : 0.34)
+                            }
+                            GradientStop {
+                                position: 1
+                                color: Theme.palette.surfaceContainer
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: banner.status === Image.Ready
+                        gradient: Gradient {
+                            GradientStop {
+                                position: 0
+                                color: Qt.alpha(Theme.palette.surfaceContainer, 0.14)
+                            }
+                            GradientStop {
+                                position: 0.55
+                                color: Qt.alpha(Theme.palette.surfaceContainer, 0.68)
+                            }
+                            GradientStop {
+                                position: 1
+                                color: Qt.alpha(Theme.palette.surfaceContainer, 0.96)
+                            }
+                        }
+                    }
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: banner.status === Image.Ready
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop {
+                                position: 0
+                                color: Qt.alpha(Theme.palette.surfaceContainer, 0.9)
+                            }
+                            GradientStop {
+                                position: 0.62
+                                color: "transparent"
+                            }
+                        }
+                    }
+
+                    SakuraFall {
+                        rate: 4
                     }
                 }
 
-                // Fallback gradient when there is no art (fresh install).
+                SakuraBackdrop {
+                    clipRadius: heroFrame.cornerRadius
+                    blossomSize: 210
+                    strength: banner.status === Image.Ready ? 0.65 : 1.1
+                }
+
                 Rectangle {
                     anchors.fill: parent
-                    visible: banner.status !== Image.Ready
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop {
-                            position: 0
-                            color: Theme.palette.secondaryContainer
-                        }
-                        GradientStop {
-                            position: 1
-                            color: Theme.palette.surfaceContainer
-                        }
-                    }
-                }
-
-                Rectangle {
-                    anchors.fill: parent
-                    gradient: Gradient {
-                        GradientStop {
-                            position: 0
-                            color: Qt.alpha(Theme.palette.surface, 0.12)
-                        }
-                        GradientStop {
-                            position: 0.55
-                            color: Qt.alpha(Theme.palette.surface, 0.58)
-                        }
-                        GradientStop {
-                            position: 1
-                            color: Theme.palette.surface
-                        }
-                    }
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop {
-                            position: 0
-                            color: Qt.alpha(Theme.palette.surface, 0.88)
-                        }
-                        GradientStop {
-                            position: 0.65
-                            color: "transparent"
-                        }
-                    }
-                }
-
-                SakuraFall {
-                    rate: 4
+                    radius: heroFrame.cornerRadius
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Qt.alpha(Theme.palette.primary, Theme.dark ? 0.26 : 0.22)
                 }
 
                 RowLayout {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
+                    anchors.fill: parent
                     anchors.margins: Theme.padding.extraLarge
                     spacing: Theme.spacing.extraLarge
 
+                    ScallopBadge {
+                        visible: root.posterSource === ""
+                        Layout.alignment: Qt.AlignVCenter
+                        size: 92
+                        lobes: 8
+                        depth: 0.095
+                        color: Qt.alpha(Theme.palette.secondaryContainer, Theme.dark ? 0.65 : 0.78)
+                        borderColor: Qt.alpha(Theme.palette.primary, 0.35)
+                        borderWidth: 1.5
+
+                        SakuraBlossom {
+                            size: 62
+                            petalColor: Theme.palette.primary
+                            centerColor: Theme.palette.tertiary
+                            innerDotColor: Theme.palette.onPrimary
+                        }
+                    }
+
                     ClippedImage {
                         visible: root.posterSource !== ""
-                        Layout.preferredWidth: 156
-                        Layout.preferredHeight: 226
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredWidth: 162
+                        Layout.preferredHeight: 236
                         radius: Theme.rounding.large
                         source: root.posterSource
 
@@ -243,10 +318,19 @@ Item {
                             radius: parent.radius
                             level: 4
                         }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: parent.radius
+                            color: "transparent"
+                            border.width: 1
+                            border.color: Qt.alpha(Theme.palette.outlineVariant, 0.5)
+                        }
                     }
 
                     ColumnLayout {
                         Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
                         spacing: Theme.spacing.small
 
                         StyledText {
@@ -308,7 +392,7 @@ Item {
                             maximumLineCount: 2
                             elide: Text.ElideRight
                             font: Theme.font.body.large
-                            lineHeight: 1.15
+                            lineHeight: 1.2
                         }
 
                         RowLayout {
@@ -425,17 +509,22 @@ Item {
                     Layout.alignment: Qt.AlignHCenter
                     visible: !root.discoverFailed
                 }
-                StyledText {
-                    visible: root.discoverFailed
-                    text: "Couldn't load what's airing."
-                    color: Theme.palette.onSurfaceVariant
-                }
-                TextButton {
+                EmptyState {
                     Layout.alignment: Qt.AlignHCenter
                     visible: root.discoverFailed
-                    type: TextButton.Tonal
-                    text: "Try again"
-                    onClicked: root.loadDiscover(true)
+                    face: "(×﹏×)"
+                    tint: Theme.palette.error
+                    title: "Couldn't load what's airing"
+                    message: "Check your connection or try refreshing AniList."
+
+                    IconTextButton {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: Theme.spacing.small
+                        type: TextButton.Tonal
+                        icon: "refresh"
+                        text: "Try again"
+                        onClicked: root.loadDiscover(true)
+                    }
                 }
             }
         }
@@ -683,50 +772,16 @@ Item {
         visible: modelData.items.length > 0
         spacing: Theme.spacing.medium
 
-        RowLayout {
+        SectionHeader {
             Layout.leftMargin: Theme.padding.extraLarge
             Layout.rightMargin: Theme.padding.extraLarge
-            spacing: Theme.spacing.medium
+            icon: shelf.modelData.icon
+            title: shelf.modelData.title
+            count: shelf.modelData.items.length
 
-            StyledRect {
-                implicitWidth: 34
-                implicitHeight: 34
-                radius: Theme.rounding.medium
-                color: Theme.palette.secondaryContainer
-
-                MaterialIcon {
-                    anchors.centerIn: parent
-                    text: shelf.modelData.icon
-                    fill: 1
-                    size: 16
-                    color: Theme.palette.onSecondaryContainer
-                }
-            }
-            StyledText {
-                text: shelf.modelData.title
-                font: Theme.font.title.large
-            }
-            StyledRect {
-                implicitWidth: Math.max(24, countText.implicitWidth + 10)
-                implicitHeight: 22
-                radius: Theme.rounding.full
-                color: Theme.palette.surfaceContainerHigh
-
-                StyledText {
-                    id: countText
-
-                    anchors.centerIn: parent
-                    text: String(shelf.modelData.items.length)
-                    font: Theme.font.label.medium
-                    color: Theme.palette.onSurfaceVariant
-                }
-            }
-            Item {
-                Layout.fillWidth: true
-            }
             IconTextButton {
                 visible: shelf.modelData.calendar ?? false
-                type: TextButton.Text
+                type: TextButton.Tonal
                 icon: "calendar_month"
                 text: "Schedule"
                 onClicked: root.app.openCalendar()

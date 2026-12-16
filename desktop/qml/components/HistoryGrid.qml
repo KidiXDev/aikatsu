@@ -45,6 +45,8 @@ ColumnLayout {
             implicitHeight: 34
             radius: Theme.rounding.medium
             color: Theme.palette.secondaryContainer
+            border.width: 1
+            border.color: Qt.alpha(Theme.palette.primary, Theme.dark ? 0.22 : 0.16)
 
             MaterialIcon {
                 anchors.centerIn: parent

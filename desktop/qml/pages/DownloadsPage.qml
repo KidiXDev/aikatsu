@@ -53,14 +53,12 @@ Item {
         }
 
         StateBand {
-            StyledRect {
-                implicitWidth: 44
-                implicitHeight: 44
-                radius: Theme.rounding.medium
+            ScallopBadge {
+                size: 48
                 color: root.activeList.length > 0 ? Theme.palette.primary : Theme.palette.surfaceContainerHighest
+                borderColor: Qt.alpha(Theme.palette.primary, root.activeList.length > 0 ? 0.35 : 0.25)
 
                 MaterialIcon {
-                    anchors.centerIn: parent
                     text: root.activeList.length > 0 ? "downloading" : "download"
                     fill: 1
                     size: 20
@@ -161,6 +159,8 @@ Item {
                 implicitHeight: col.implicitHeight + Theme.padding.large * 2
                 radius: Theme.rounding.largeIncreased
                 color: Theme.palette.surfaceContainer
+                border.width: 1
+                border.color: Qt.alpha(Theme.palette.outlineVariant, Theme.dark ? 0.35 : 0.5)
 
                 RowLayout {
                     anchors.fill: parent
