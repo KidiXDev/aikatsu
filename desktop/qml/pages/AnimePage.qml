@@ -19,6 +19,7 @@ Item {
     property var episodes: []
     property var info: ({}) // episode number -> {title, filler, recap}
     property var progress: ({}) // episode number -> progress row
+    property var progressNumbering: null
     property var watchEntry: null
     property bool loading: true
     property string error
@@ -37,7 +38,7 @@ Item {
     readonly property var tagsList: meta?.tags ?? []
 
     readonly property string seriesKey: Api.get("keys", {
-        anilistId: meta?.anilist_id ?? 0,
+        anilistId: meta?.anilist_id || anime.anilistId || 0,
         source: anime.source,
         url: anime.url,
         episode: 0
@@ -134,11 +135,22 @@ Item {
     function refreshProgress(): void {
         watchEntry = metaLoaded ? Api.get("watchEntry", listEntry()) : null;
         const map = {};
-        for (const p of Api.get("seriesProgress", {
+        const rows = Api.get("seriesProgress", {
             key: seriesKey,
             url: anime.url
-        }))
-            map[p.episode_number] = p;
+        });
+        let latest = null;
+        for (const p of rows) {
+            if (p.source === anime.source && p.series_url === anime.url && p.first_episode != null && (!latest || p.last_updated > latest.last_updated))
+                latest = p;
+        }
+        progressNumbering = latest;
+        for (const p of rows) {
+            const offset = p.source === anime.source && p.series_url === anime.url ? p.episode_offset : latest?.episode_offset;
+            const num = p.episode_number - (offset ?? 0);
+            if (!map[num] || p.last_updated >= map[num].last_updated)
+                map[num] = p;
+        }
         progress = map;
     }
 
@@ -154,14 +166,16 @@ Item {
     }
 
     function progressRow(ep: var): var {
+        const offset = progressNumbering?.episode_offset ?? 0;
+        const num = ep.num + offset;
         return {
             episode_key: Api.get("keys", {
-                anilistId: meta?.anilist_id ?? 0,
+                anilistId: meta?.anilist_id || anime.anilistId || 0,
                 source: anime.source,
                 url: anime.url,
-                episode: ep.num
+                episode: num
             }).episode,
-            anilist_id: meta?.anilist_id ?? 0,
+            anilist_id: meta?.anilist_id || anime.anilistId || 0,
             mal_id: meta?.mal_id ?? 0,
             series_key: seriesKey,
             series_url: anime.url,
@@ -170,7 +184,9 @@ Item {
             episode_url: ep.url,
             total_episodes: meta?.episodes || episodes.length,
             meta_episodes: meta?.episodes || 0,
-            episode_number: ep.num,
+            episode_number: num,
+            episode_offset: offset,
+            first_episode: progressNumbering?.first_episode ?? null,
             playback_time: progress[ep.num]?.playback_time ?? 0,
             duration: progress[ep.num]?.duration ?? 0,
             title: info[ep.num]?.title || ep.title,

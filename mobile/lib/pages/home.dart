@@ -320,7 +320,7 @@ class _HomePageState extends State<HomePage> {
                           BouncyTap(
                             borderRadius: BorderRadius.circular(999),
                             onTap: hero != null
-                                ? () => openAnime(context, historyAnime(hero), autoplayEpisode: toInt(hero['continue_episode']))
+                                ? () => openAnime(context, historyAnime(hero), autoplayEpisode: toInt(hero['continue_source_episode'] ?? hero['continue_episode']))
                                 : () => widget.onSearch(''),
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),

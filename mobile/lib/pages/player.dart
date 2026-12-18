@@ -52,7 +52,9 @@ class _PlayerPageState extends State<PlayerPage> {
   String _pipSent = '';
 
   late int _index = widget.index;
-  late final String _source = Api.sourceName(d.anime['source']);
+  Map<String, dynamic>? _fallback;
+  final _triedSources = <String>[];
+  late String _source = Api.sourceName(_anime['source']);
   String get _sourceName => _isLocal ? 'Downloaded' : _source;
 
   _Phase _phase = _Phase.resolving;
@@ -60,10 +62,12 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _slow = false; // status unchanged for a while
   bool _started = false; // first frame of this episode is on screen
   bool _loaded = false; // the file from the latest open is in (ignores the old file's events)
+  bool _checkingSources = false;
   bool _opening = false; // inside media_kit's open(), which stops the old file first
   bool _resumed = false; // this load seeks to the saved position
   bool _hadMeta = false;
   String _errorText = '';
+  String _lookupError = '';
   String _lastError = ''; // mpv's last error log line, e.g. "HTTP error 403 Forbidden"
   List<String> _qualities = []; // offered for this episode, highest first
   List<String> _tried = []; // qualities already attempted for this episode
@@ -99,13 +103,21 @@ class _PlayerPageState extends State<PlayerPage> {
   int _lastJump = 0;
 
   AnimeData get d => widget.data;
-  Map<String, dynamic> get _ep => d.episodes[_index];
+  Map<String, dynamic> get _anime => _fallback?['anime'] ?? d.anime;
+  List<dynamic> get _episodes => _fallback?['episodes'] ?? d.episodes;
+  Map<String, dynamic> get _ep => _episodes[_index];
+  int get _historyOffset => toInt(_fallback?['offset'] ?? d.progressNumbering?['episode_offset']);
+  int? get _historyFirst => (_fallback?['first'] ?? d.progressNumbering?['first_episode']) as int?;
 
   /// This episode is downloaded: it plays from the file, no source lookups.
-  String? get _localFile => d.localFiles[_ep['url']];
+  String? get _localFile => _fallback == null ? d.localFiles[_ep['url']] : null;
   bool get _isLocal => _localFile != null;
   Map<String, dynamic> get _meta => d.meta ?? const {};
-  bool get _hasNext => _index + 1 < d.episodes.length;
+  bool get _canFallback => d.anilistId > 0 && !_isLocal && _anime['source'] != 'local';
+  String? get _switchStatus => !_started && _fallback != null && _triedSources.isNotEmpty
+      ? "Playing episode ${_ep['num']} from $_sourceName…"
+      : null;
+  bool get _hasNext => _index + 1 < _episodes.length;
   bool get _hasPrev => _index > 0;
   double get _position => _player.state.position.inMilliseconds / 1000;
   double get _duration => _player.state.duration.inMilliseconds / 1000;
@@ -286,7 +298,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (duration > Duration.zero && !_loaded && _phase == _Phase.playing) {
       setState(() {
         _loaded = true;
-        _setStatus('Buffering…');
+        _setStatus(_switchStatus ?? 'Buffering…');
       });
     }
   }
@@ -335,13 +347,21 @@ class _PlayerPageState extends State<PlayerPage> {
     final duration = _duration;
     if (duration <= 0 || !d.metaLoaded) return;
     final done = completed || _completedMarked || _position / duration >= 0.9;
-    if (done && !_completedMarked && _hasNext && d.anime['source'] != 'local' && _localFile == null) {
+    if (done && !_completedMarked && _hasNext && _anime['source'] != 'local' && _localFile == null) {
       // Warm the page cache so the next episode starts fast.
-      Api.call('qualities', {'source': d.anime['source'], 'url': d.episodes[_index + 1]['url']}).ignore();
+      Api.call('qualities', {'source': _anime['source'], 'url': _episodes[_index + 1]['url']}).ignore();
     }
     _completedMarked = done;
     // The position is gone at the end of the file.
-    Api.get('saveProgress', d.progressRow(_ep, playbackTime: completed ? duration : _position, duration: duration, completed: done));
+    Api.get('saveProgress', d.progressRow(
+      _ep,
+      playbackTime: completed ? duration : _position,
+      duration: duration,
+      completed: done,
+      playbackAnime: _anime,
+      episodeOffset: _historyOffset,
+      firstEpisode: _historyFirst,
+    ));
   }
 
   void _fetchSkip() {
@@ -357,8 +377,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _player.stop();
   }
 
-  void _start(int i) {
-    if (i < 0 || i >= d.episodes.length) {
+  void _start(int i, {double? switchAt}) {
+    if (i < 0 || i >= _episodes.length) {
       setState(() {
         _errorText = 'No episode at position $i';
         _phase = _Phase.error;
@@ -372,14 +392,20 @@ class _PlayerPageState extends State<PlayerPage> {
     setState(() {
       _index = i;
       _phase = _Phase.resolving;
-      _setStatus(_isLocal ? 'Opening the downloaded episode…' : 'Looking up episode ${_ep['num']} on $_sourceName…');
+      _checkingSources = false;
       _started = false;
       _skip = {};
       _completedMarked = _skippedOp = _skippedEd = false;
       _resumePrompt = false;
       _countdownLeft = 0;
-      _startAt = -1;
-      _lastPos = 0;
+      if (switchAt == null) {
+        _triedSources.clear();
+        _errorText = '';
+      }
+      _lookupError = '';
+      _setStatus(_switchStatus ?? (_isLocal ? 'Opening the downloaded episode…' : 'Looking up episode ${_ep['num']} on $_sourceName…'));
+      _startAt = switchAt ?? -1;
+      _lastPos = max(0, _startAt);
       _qualities = [];
       _tried = [];
       _quality = '';
@@ -387,8 +413,8 @@ class _PlayerPageState extends State<PlayerPage> {
       _subDelay = 0;
     });
     (_player.platform as NativePlayer).setProperty('sub-delay', '0').ignore();
-    final saved = (Api.get('seriesProgress', {'key': d.seriesKey, 'url': d.anime['url']}) as List).firstWhere(
-      (p) => p['episode_number'] == _ep['num'],
+    final saved = (Api.get('seriesProgress', {'key': d.seriesKey, 'url': _anime['url']}) as List).firstWhere(
+      (p) => p['episode_number'] == toInt(_ep['num']) + _historyOffset,
       orElse: () => null,
     );
     _resumeAt = saved != null && saved['completed'] != true && toInt(saved['playback_time']) > 30
@@ -399,7 +425,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _resumeAt = 0;
       if (toDouble(party['state']['episode']) == toDouble(_ep['num'])) {
         _startAt = toDouble(party['state']['position']);
-      } else {
+      } else if (switchAt == null) {
         _publish({'episode': _ep['num'], 'position': 0, 'paused': false});
       }
     }
@@ -408,14 +434,19 @@ class _PlayerPageState extends State<PlayerPage> {
       _load(req, {'url': file});
       return;
     }
-    Api.call('qualities', {'source': d.anime['source'], 'url': _ep['url']}).then(
+    Api.call('qualities', {'source': _anime['source'], 'url': _ep['url']}).then(
       (list) {
         if (req != _request || !mounted) return;
         _qualities = List<String>.from(list);
         _resolve(_pickQuality(_preferredQuality));
       },
-      onError: (_) {
-        if (req == _request && mounted) _resolve(_preferredQuality);
+      onError: (err) {
+        if (req != _request || !mounted) return;
+        if (_canFallback) {
+          _tryAnotherSource('$err');
+        } else {
+          _resolve(_preferredQuality);
+        }
       },
     );
   }
@@ -425,6 +456,7 @@ class _PlayerPageState extends State<PlayerPage> {
   /// YouTube-style: the choice is saved for later episodes; switching
   /// mid-episode reloads the stream at the same position.
   void _setQuality(String q) {
+    if (_checkingSources) return;
     _preferredQuality = q;
     Api.setSetting('quality', q);
     final target = _pickQuality(q);
@@ -443,9 +475,9 @@ class _PlayerPageState extends State<PlayerPage> {
       _quality = q;
       _tried = [..._tried, q];
       _phase = _Phase.resolving;
-      _setStatus(_started ? 'Switching to $q…' : 'Finding a working server…');
+      _setStatus(_switchStatus ?? (_started ? 'Switching to $q…' : 'Finding a working server…'));
     });
-    Api.call('resolve', {'source': d.anime['source'], 'url': _ep['url'], 'quality': q}).then(
+    Api.call('resolve', {'source': _anime['source'], 'url': _ep['url'], 'quality': q}).then(
       (s) {
         if (req == _request && mounted) _load(req, s);
       },
@@ -472,7 +504,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _lastError = '';
     setState(() {
       _phase = _Phase.playing;
-      _setStatus('Loading video…');
+      _setStatus(_switchStatus ?? 'Loading video…');
     });
     final referer = '${s['referer'] ?? ''}';
     _opening = true;
@@ -493,7 +525,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   /// Before the first frame, try each other quality once; mid-episode,
-  /// reconnect at the same spot up to twice. Then the error card.
+  /// reconnect at the same spot up to twice.
   void _fail(String err) {
     final next = _isLocal
         ? ''
@@ -501,10 +533,7 @@ class _PlayerPageState extends State<PlayerPage> {
         ? (_reconnects < 2 ? _quality : '')
         : _qualities.firstWhere((q) => !_tried.contains(q), orElse: () => '');
     if (next.isEmpty) {
-      setState(() {
-        _errorText = err.isEmpty ? 'Playback failed' : err;
-        _phase = _Phase.error;
-      });
+      _tryAnotherSource(err);
       return;
     }
     debugPrint('playback failed, retrying: $err');
@@ -514,11 +543,59 @@ class _PlayerPageState extends State<PlayerPage> {
       _startAt = _lastPos;
     }
     _resolve(next);
-    _setStatus(_started ? 'Connection dropped, reconnecting…' : "${failed.isEmpty ? 'That stream' : failed} didn't work, trying $next…");
+    final retryStatus = _started ? 'Connection dropped, reconnecting…' : "${failed.isEmpty ? 'That stream' : failed} didn't work, trying $next…";
+    _setStatus(_switchStatus ?? retryStatus);
+  }
+
+  void _tryAnotherSource(String err) {
+    if (_checkingSources) return;
+    if (!_canFallback) {
+      setState(() {
+        _errorText = err.isEmpty ? 'Playback failed' : err;
+        _phase = _Phase.error;
+      });
+      return;
+    }
+    final req = ++_request;
+    final source = _anime['source'] as String, num = _ep['num'];
+    final position = _started || _lastPos > 0 ? _lastPos : _startAt;
+    final historyNum = toInt(num) + _historyOffset;
+    final first = _historyFirst ?? (toInt(_episodes.first['num']) + _historyOffset);
+    setState(() {
+      if (_triedSources.isEmpty) _errorText = err;
+      _triedSources.add(source);
+      _checkingSources = true;
+      _phase = _Phase.resolving;
+      _setStatus("Episode $num isn't working on $_sourceName. Looking on other sources…");
+    });
+    Api.call('fallback', {
+      'anilistId': d.anilistId,
+      'source': source,
+      'episode': num,
+      'first': _episodes.first['num'],
+      'skip': [..._triedSources],
+      'sameNumbers': Api.party.value['active'] == true,
+    }).then((found) {
+      if (req != _request || !mounted) return;
+      final index = toInt(found['index']);
+      _fallback = {...found, 'offset': historyNum - toInt(found['episodes'][index]['num']), 'first': first};
+      _source = Api.sourceName(_anime['source']);
+      _start(index, switchAt: position);
+    }, onError: (error) {
+      if (req != _request || !mounted) return;
+      setState(() {
+        if (_errorText.isEmpty) _errorText = err;
+        _lookupError = '$error';
+        _checkingSources = false;
+        _phase = _Phase.error;
+      });
+    });
   }
 
   /// From the error card: same or another quality, keeping the position.
   void _retry(String q) {
+    _triedSources.clear();
+    _errorText = _lookupError = '';
     if (_isLocal || (!_started && _qualities.isEmpty)) return _start(_index); // the quality lookup itself failed
     _tried = [];
     _reconnects = 0;
@@ -600,7 +677,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!mounted || p['active'] != true || DateTime.now().millisecondsSinceEpoch < _quietUntil) return;
     final s = p['state'];
     if (toDouble(s['episode']) != toDouble(_ep['num'])) {
-      final i = d.episodes.indexWhere((e) => toDouble(e['num']) == toDouble(s['episode']));
+      final i = _episodes.indexWhere((e) => toDouble(e['num']) == toDouble(s['episode']));
       if (i >= 0) _start(i);
       return;
     }
@@ -633,7 +710,7 @@ class _PlayerPageState extends State<PlayerPage> {
     await showPartySheet(
       context,
       playback: () => {
-        'anime': {...d.anime, 'anilistId': toInt(_meta['anilist_id']) > 0 ? toInt(_meta['anilist_id']) : toInt(d.anime['anilistId'])},
+        'anime': {..._anime, 'anilistId': d.anilistId},
         'episode': _ep['num'],
         'position': _position,
         'paused': !_player.state.playing,
@@ -879,7 +956,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _backdrop() => Stack(
     fit: StackFit.expand,
     children: [
-      Opacity(opacity: 0.55, child: BlurredArt(text([_meta['banner'], _meta['cover'], d.anime['image']]), sigma: 30)),
+      Opacity(opacity: 0.55, child: BlurredArt(text([_meta['banner'], _meta['cover'], _anime['image']]), sigma: 30)),
       const ColoredBox(color: Colors.black45),
     ],
   );
@@ -905,12 +982,8 @@ class _PlayerPageState extends State<PlayerPage> {
                 Flexible(child: _white(_status)),
               ],
             ),
-            if (_slow)
-              Text(
-                '$_sourceName is slow right now. Keep waiting or try another source.',
-                textAlign: TextAlign.center,
-                style: t.bodySmall?.copyWith(color: Colors.white70),
-              ),
+            if (_slow && !_started && _canFallback && !_checkingSources)
+              FilledButton.tonal(onPressed: () => _tryAnotherSource(''), child: const Text('Try another source')),
           ],
         ),
       ),
@@ -960,7 +1033,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       ),
                     ),
                   ),
-                  if (d.anime['source'] != 'local')
+                  if (_anime['source'] != 'local')
                     IconButton(
                       tooltip: 'Watch together',
                       onPressed: _partySheet,
@@ -1065,7 +1138,7 @@ class _PlayerPageState extends State<PlayerPage> {
                         ),
                         IconButton(color: Colors.white, icon: const Icon(Icons.subtitles_rounded), onPressed: _trackMenu),
                         IconButton(color: Colors.white, icon: const Icon(Icons.auto_awesome_rounded), onPressed: _anime4kMenu),
-                        if (d.episodes.length > 1)
+                        if (_episodes.length > 1)
                           IconButton(
                             color: Colors.white,
                             icon: const Icon(Icons.playlist_play_rounded),
@@ -1084,7 +1157,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Widget _upNext() {
     final t = Theme.of(context);
-    final next = _hasNext ? d.episodes[_index + 1] as Map<String, dynamic> : null;
+    final next = _hasNext ? _episodes[_index + 1] as Map<String, dynamic> : null;
     final title = next == null ? '' : text([d.info[next['num']]?['title']]);
     return SizedBox(
       width: 300,
@@ -1126,6 +1199,9 @@ class _PlayerPageState extends State<PlayerPage> {
     final t = Theme.of(context);
     final failed = _phase == _Phase.error;
     final others = failed ? _qualities.where((q) => q != _quality).take(4).toList() : <String>[];
+    final triedLabel = _triedSources.isNotEmpty
+        ? " · Tried ${_triedSources.map(Api.sourceName).join(', ')}."
+        : _tried.length > 1 ? " Tried ${_tried.join(', ')} on $_sourceName." : '';
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
       child: Card(
@@ -1148,7 +1224,7 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
               Text(
                 failed
-                    ? Api.describe(_errorText) + (_tried.length > 1 ? ' Tried ${_tried.join(', ')} on $_sourceName.' : '')
+                    ? (_lookupError.isEmpty ? Api.describe(_errorText) : _lookupError) + triedLabel
                     : _hasNext
                     ? 'Ready for the next one?'
                     : 'Thanks for watching.',
@@ -1215,10 +1291,10 @@ class _PlayerPageState extends State<PlayerPage> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               // Opens near the current episode (tiles are ~72 px tall).
               controller: ScrollController(initialScrollOffset: max(0, _index - 2) * 72.0),
-              itemCount: d.episodes.length,
+              itemCount: _episodes.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, i) {
-                final ep = d.episodes[i] as Map<String, dynamic>;
+                final ep = _episodes[i] as Map<String, dynamic>;
                 return EpisodeTile(
                   num: ep['num'],
                   title: d.episodeTitle(ep),

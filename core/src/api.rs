@@ -7,6 +7,9 @@ use crate::sources;
 use crate::{anime4k, db, download, local, meta, party, proxy, releases, sync, tracker, update};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
+use std::time::Duration;
 
 fn s<'a>(args: &'a Value, key: &str) -> &'a str {
     args[key].as_str().unwrap_or_default()
@@ -115,7 +118,7 @@ pub async fn call(method: &str, args: Value) -> Result<Value> {
         }
         "enrich" => {
             let url = s(&args, "url");
-            let id = db::setting(&format!("{LINK}{url}")).and_then(|v| v.parse().ok()).unwrap_or(i(&args, "anilistId"));
+            let id = manual_anilist_id(url).unwrap_or(i(&args, "anilistId"));
             Ok(serde_json::to_value(enrich(id, s(&args, "name"), url, refresh(&args)).await?)?)
         }
         "episodes" => {
@@ -138,6 +141,13 @@ pub async fn call(method: &str, args: Value) -> Result<Value> {
         }
         "qualities" => Ok(serde_json::to_value(sources::qualities(s(&args, "source"), s(&args, "url")).await?)?),
         "resolve" => resolve(s(&args, "source"), s(&args, "url"), s(&args, "quality")).await,
+        "fallback" => {
+            let episode = i(&args, "episode");
+            match tokio::time::timeout(Duration::from_secs(45), fallback(&args)).await {
+                Ok(Some(found)) => Ok(found),
+                _ => bail!("No other source has episode {episode}"),
+            }
+        }
         "shaders" => {
             let paths = anime4k::shaders(s(&args, "mode")).await?;
             Ok(json!({ "list": anime4k::path_list(&paths) }))
@@ -212,6 +222,14 @@ pub async fn call(method: &str, args: Value) -> Result<Value> {
 /// Settings key prefix + a streaming series' URL → the AniList id the user chose for it.
 pub const LINK: &str = "anilistLink:";
 
+fn manual_anilist_id(url: &str) -> Option<i64> {
+    db::setting(&format!("{LINK}{url}")).and_then(|v| v.parse().ok())
+}
+
+fn fallback_match(want: i64, manual: Option<i64>, resolved: i64) -> bool {
+    want > 0 && want == manual.unwrap_or(resolved)
+}
+
 /// Local folders keep their own link, with details for the offline library.
 async fn link(source: &str, url: &str, id: i64) -> Result<meta::Meta> {
     let m = if source == local::SOURCE {
@@ -237,6 +255,81 @@ pub(crate) async fn enrich(id: i64, name: &str, url: &str, refresh: bool) -> Res
         Ok(m)
     })
     .await
+}
+
+async fn fallback(args: &Value) -> Option<Value> {
+    let id = i(args, "anilistId");
+    let failed = s(args, "source");
+    let episode = u32::try_from(i(args, "episode")).ok()?;
+    let first = u32::try_from(i(args, "first")).ok()?;
+    let same_numbers = args["sameNumbers"].as_bool().unwrap_or(false);
+    if id <= 0 || failed.is_empty() || failed == local::SOURCE {
+        return None;
+    }
+    let skip: HashSet<_> = args["skip"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let eligible: Vec<_> = enabled_sources()
+        .into_iter()
+        .filter(|p| p.id != failed && !skip.contains(p.id.as_str()) && !sources::breaker_open(&p.id))
+        .collect();
+    if eligible.is_empty() {
+        return None;
+    }
+
+    let mut tried = HashSet::new();
+    for p in &eligible {
+        let key = format!("fallback:{id}:{}", p.id);
+        if let Some(anime) = db::fresh_cache::<sources::Anime>(&key)
+            && fallback_match(id, manual_anilist_id(&anime.url), id)
+        {
+            tried.insert((p.id.clone(), anime.url.clone()));
+            if let Some(found) = fallback_episode(&anime, episode, first, same_numbers).await {
+                return Some(found);
+            }
+        }
+    }
+
+    let show = enrich(id, "", "", false).await.ok()?;
+    for (n, title) in [&show.title_romaji, &show.title_english].into_iter().enumerate() {
+        if title.is_empty() || (n == 1 && title == &show.title_romaji) {
+            continue;
+        }
+        let found = Mutex::new(HashMap::new());
+        sources::search_all(title, &eligible, |p, result| {
+            if let Ok(items) = result {
+                found.lock().unwrap().insert(p.id.clone(), items);
+            }
+        })
+        .await;
+        let mut found = found.into_inner().unwrap();
+        for p in &eligible {
+            for anime in found.remove(&p.id).into_iter().flatten().take(3) {
+                if !tried.insert((p.id.clone(), anime.url.clone())) {
+                    continue;
+                }
+                let manual = manual_anilist_id(&anime.url);
+                let resolved = if manual.is_none() {
+                    enrich(0, &anime.name, &anime.url, false).await.map_or(0, |m| m.anilist_id)
+                } else {
+                    0
+                };
+                if fallback_match(id, manual, resolved) {
+                    let key = format!("fallback:{id}:{}", p.id);
+                    let matched = fallback_episode(&anime, episode, first, same_numbers).await;
+                    let _ = db::cached(&key, DAY * 7, true, async { Ok(anime) }).await;
+                    if matched.is_some() {
+                        return matched;
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+async fn fallback_episode(anime: &sources::Anime, episode: u32, first: u32, same_numbers: bool) -> Option<Value> {
+    let eps = tokio::time::timeout(Duration::from_secs(20), sources::episodes(&anime.source, &anime.url)).await.ok()?.ok()?;
+    let index = sources::map_episode(episode, first, &eps, same_numbers)?;
+    Some(json!({ "anime": anime, "episodes": eps, "index": index }))
 }
 
 /// Source stream → something mpv can open. Blogger/Google video and Wibufile go through
@@ -410,6 +503,44 @@ pub fn get(method: &str, args: Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_match_uses_only_the_known_anilist_id() {
+        assert!(fallback_match(123, Some(123), 456));
+        assert!(!fallback_match(123, Some(456), 123));
+        assert!(!fallback_match(123, None, 456));
+        assert!(!fallback_match(123, None, 0));
+        assert!(!fallback_match(0, None, 0));
+        assert!(fallback_match(123, None, 123));
+    }
+
+    /// `LIVE_Q=Naruto cargo test -p aikatsu-core live_fallback -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn live_fallback() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("aikatsu-fallback-test-{}", std::process::id()));
+        std::fs::create_dir(&dir)?;
+        let result = async {
+            let _log = crate::init(crate::Dirs { data: dir.clone(), config: dir.clone(), videos: dir.join("downloads") }, false, |_, _| {})?;
+            let query = std::env::var("LIVE_Q").unwrap_or_else(|_| "Naruto".into());
+            let show = enrich(0, &query, "", false).await?;
+            anyhow::ensure!(show.anilist_id > 0, "{query} did not resolve to an AniList entry");
+            plugins::sync_all().await;
+            let sources = enabled_sources();
+            anyhow::ensure!(sources.len() >= 2, "the live test needs at least two installed sources");
+            let failed = &sources[0].id;
+            let found = call("fallback", json!({ "anilistId": show.anilist_id, "source": failed, "episode": 1, "first": 1, "skip": [failed] })).await?;
+            let anime: sources::Anime = serde_json::from_value(found["anime"].clone())?;
+            let eps: Vec<sources::Episode> = serde_json::from_value(found["episodes"].clone())?;
+            let index: usize = serde_json::from_value(found["index"].clone())?;
+            println!("{}: {failed} -> {} ({})", show.title(), anime.source, anime.url);
+            assert_ne!(anime.source, *failed);
+            assert_eq!(eps[index].num, eps[0].num);
+            Ok(())
+        }.await;
+        let _ = std::fs::remove_dir_all(&dir);
+        result
+    }
 
     #[tokio::test]
     async fn export_log_report_and_write_errors() {

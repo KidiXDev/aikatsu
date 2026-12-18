@@ -62,6 +62,8 @@ final _meta = {
 };
 
 class _Backend extends Fake implements RustLibApi {
+  List<Map<String, dynamic>> progress = [];
+
   @override
   Future<String> crateApiCall({required String method, required String args}) async => jsonEncode(switch (method) {
     'enrich' => _meta,
@@ -72,8 +74,8 @@ class _Backend extends Fake implements RustLibApi {
 
   @override
   String crateApiGet({required String method, required String args}) => jsonEncode(switch (method) {
-    'keys' => {'series': 'anilist:154587', 'episode': 'anilist:154587:1'},
-    'seriesProgress' => [],
+    'keys' => {'series': 'anilist:154587', 'episode': "anilist:154587:ep${jsonDecode(args)['episode']}"},
+    'seriesProgress' => progress,
     'watchEntry' => null,
     'localEpisodes' => {},
     'sources' => [],
@@ -84,8 +86,37 @@ class _Backend extends Fake implements RustLibApi {
 void main() {
   // Real glyph widths: the test font draws every character as a full square.
   setUpAll(() => (FontLoader('GoogleSansFlex')..addFont(rootBundle.load('assets/fonts/GoogleSansFlex.ttf'))).load());
-  setUp(() => RustLib.initMock(api: _Backend()));
+  late _Backend backend;
+  setUp(() {
+    backend = _Backend();
+    RustLib.initMock(api: backend);
+  });
   tearDown(RustLib.dispose);
+
+  test('offset history marks both source lists and keeps the original episode key', () {
+    final original = AnimeData({'source': 'test/original', 'url': 'original'});
+    final alternate = AnimeData({'source': 'test/alternate', 'url': 'alternate'});
+    addTearDown(original.dispose);
+    addTearDown(alternate.dispose);
+    final first = {'num': 3, 'url': 'alt3'};
+    final next = {'num': 4, 'url': 'alt4'};
+    alternate.episodes = [first, next];
+    backend.progress = [
+      {'episode_number': 15, 'episode_offset': 12, 'first_episode': 13, 'source': 'test/alternate',
+        'series_url': 'alternate', 'completed': true, 'last_updated': 100},
+      {'episode_number': 16, 'episode_offset': 12, 'first_episode': 13, 'source': 'test/alternate',
+        'series_url': 'alternate', 'playback_time': 45, 'last_updated': 110},
+    ];
+    original.refreshProgress();
+    alternate.refreshProgress();
+    expect(original.progress[15]['completed'], true);
+    expect(alternate.progress[3]['completed'], true);
+    expect(alternate.continueIndex, 1);
+    final row = alternate.progressRow(next);
+    expect(row['episode_key'], 'anilist:154587:ep16');
+    expect(row['episode_url'], 'alt4');
+    expect(row['playback_time'], 45);
+  });
 
   for (final size in [const Size(360, 720), const Size(412, 860), const Size(800, 600)]) {
     testWidgets('cast and details lay out at ${size.width.toInt()} wide', (tester) async {

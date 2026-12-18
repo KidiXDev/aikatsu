@@ -53,6 +53,7 @@ class AnimeData extends ChangeNotifier {
   List<dynamic> episodes = [];
   Map<int, dynamic> info = {}; // episode number → {title, filler, recap}
   Map<int, dynamic> progress = {}; // episode number → progress row
+  Map<String, dynamic>? progressNumbering;
   Map<String, String> localFiles = {}; // episode URL → downloaded file, played instead of streaming
   Map<String, dynamic>? watchEntry;
   bool loading = true;
@@ -61,9 +62,10 @@ class AnimeData extends ChangeNotifier {
 
   String get title => text([meta?['title_english'], meta?['title_romaji'], anime['name']]);
   String get cover => text([meta?['cover'], anime['image']]);
+  int get anilistId => toInt(meta?['anilist_id']) > 0 ? toInt(meta?['anilist_id']) : toInt(anime['anilistId']);
 
   Map<String, dynamic> keys(int episode) =>
-      Api.get('keys', {'anilistId': toInt(meta?['anilist_id']), 'source': anime['source'], 'url': anime['url'], 'episode': episode});
+      Api.get('keys', {'anilistId': anilistId, 'source': anime['source'], 'url': anime['url'], 'episode': episode});
 
   String get seriesKey => keys(0)['series'];
 
@@ -102,32 +104,59 @@ class AnimeData extends ChangeNotifier {
 
   void refreshProgress() {
     watchEntry = metaLoaded ? Api.get('watchEntry', listEntry) : null;
-    progress = {
-      for (final p in Api.get('seriesProgress', {'key': seriesKey, 'url': anime['url']}) as List) toInt(p['episode_number']): p,
-    };
+    final rows = (Api.get('seriesProgress', {'key': seriesKey, 'url': anime['url']}) as List).cast<Map<String, dynamic>>();
+    bool thisSource(Map<String, dynamic> p) => p['source'] == anime['source'] && p['series_url'] == anime['url'];
+    Map<String, dynamic>? latest;
+    for (final p in rows) {
+      if (thisSource(p) && p['first_episode'] != null && (latest == null || toInt(p['last_updated']) > toInt(latest['last_updated']))) {
+        latest = p;
+      }
+    }
+    progressNumbering = latest;
+    progress = {};
+    for (final p in rows) {
+      final offset = toInt(thisSource(p) ? p['episode_offset'] : latest?['episode_offset']);
+      final num = toInt(p['episode_number']) - offset;
+      if (progress[num] == null || toInt(p['last_updated']) >= toInt(progress[num]['last_updated'])) progress[num] = p;
+    }
     notifyListeners();
   }
 
   /// A full row for `saveProgress` / `setCompleted`.
-  Map<String, Object?> progressRow(Map<String, dynamic> ep, {num? playbackTime, num? duration, bool completed = false}) => {
-    'episode_key': keys(ep['num'])['episode'],
-    'anilist_id': toInt(meta?['anilist_id']),
-    'mal_id': toInt(meta?['mal_id']),
-    'series_key': seriesKey,
-    'series_url': anime['url'],
-    'series_title': title,
-    'source': anime['source'],
-    'episode_url': ep['url'],
-    'total_episodes': toInt(meta?['episodes']) > 0 ? toInt(meta?['episodes']) : episodes.length,
-    'meta_episodes': toInt(meta?['episodes']),
-    'episode_number': ep['num'],
-    'playback_time': (playbackTime ?? toInt(progress[ep['num']]?['playback_time'])).floor(),
-    'duration': (duration ?? toInt(progress[ep['num']]?['duration'])).floor(),
-    'title': episodeTitle(ep),
-    'cover': cover,
-    'completed': completed,
-    'last_updated': 0,
-  };
+  Map<String, Object?> progressRow(
+    Map<String, dynamic> ep, {
+    num? playbackTime,
+    num? duration,
+    bool completed = false,
+    Map<String, dynamic>? playbackAnime,
+    int? episodeOffset,
+    int? firstEpisode,
+  }) {
+    final sourceAnime = playbackAnime ?? anime;
+    final offset = episodeOffset ?? toInt(progressNumbering?['episode_offset']);
+    final number = toInt(ep['num']) + offset;
+    return {
+      'episode_key': keys(number)['episode'],
+      'anilist_id': anilistId,
+      'mal_id': toInt(meta?['mal_id']),
+      'series_key': seriesKey,
+      'series_url': sourceAnime['url'],
+      'series_title': title,
+      'source': sourceAnime['source'],
+      'episode_url': ep['url'],
+      'total_episodes': toInt(meta?['episodes']) > 0 ? toInt(meta?['episodes']) : episodes.length,
+      'meta_episodes': toInt(meta?['episodes']),
+      'episode_number': number,
+      'episode_offset': offset,
+      'first_episode': firstEpisode ?? progressNumbering?['first_episode'],
+      'playback_time': (playbackTime ?? toInt(progress[ep['num']]?['playback_time'])).floor(),
+      'duration': (duration ?? toInt(progress[ep['num']]?['duration'])).floor(),
+      'title': episodeTitle(ep),
+      'cover': cover,
+      'completed': completed,
+      'last_updated': 0,
+    };
+  }
 
   /// Completes once the episode list is in (or failed); details land on their own.
   /// `refresh` skips the page and metadata caches.

@@ -165,7 +165,7 @@ ColumnLayout {
             if (item.value === "open")
                 root.app.openAnime(root.animeOf(target), 0);
             else if (item.value === "play")
-                root.app.openAnime(root.animeOf(target), target.continue_episode);
+                root.app.openAnime(root.animeOf(target), target.continue_source_episode);
             else if (item.value === "delete") {
                 deleteDialog.target = target;
                 deleteDialog.open();

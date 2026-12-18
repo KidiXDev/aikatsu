@@ -23,6 +23,8 @@ pub struct Progress {
     pub episode_url: String,
     pub total_episodes: i64,
     pub episode_number: i64,
+    pub episode_offset: i64, // history number minus the playing source's number
+    pub first_episode: Option<i64>, // in history numbering, when a source has been switched
     pub playback_time: i64,
     pub duration: i64,
     pub title: String,
@@ -42,6 +44,7 @@ pub struct Series {
     pub cover: String,
     pub total_episodes: i64,
     pub continue_episode: i64,
+    pub continue_source_episode: i64,
     pub last_updated: i64,
     pub finished: bool,
     pub episodes: Vec<Progress>,
@@ -177,6 +180,13 @@ fn migrate(c: &Connection) -> rusqlite::Result<()> {
     if c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 2 {
         c.execute_batch("UPDATE settings SET value = '0' WHERE key = 'syncCursor'; PRAGMA user_version = 2")?;
     }
+    if c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? < 3 {
+        let tx = c.unchecked_transaction()?;
+        tx.execute_batch("ALTER TABLE media_progress ADD COLUMN episode_offset INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE media_progress ADD COLUMN first_episode INTEGER;
+            PRAGMA user_version = 3")?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -215,6 +225,18 @@ pub async fn cached<T: Serialize + DeserializeOwned>(key: &str, ttl: Duration, r
     cached_on(database(), key, ttl, refresh, fetch).await
 }
 
+fn cache_row(db: &Mutex<Connection>, key: &str) -> Option<(String, i64)> {
+    db.lock().unwrap().query_row("SELECT value, expires FROM cache WHERE key = ?1", [key], |r| Ok((r.get(0)?, r.get(1)?))).optional().ok().flatten()
+}
+
+pub(crate) fn fresh_cache<T: DeserializeOwned>(key: &str) -> Option<T> {
+    let (value, expires) = cache_row(database(), key)?;
+    if expires <= now() {
+        return None;
+    }
+    serde_json::from_str(&value).ok()
+}
+
 async fn cached_on<T: Serialize + DeserializeOwned>(
     db: &Mutex<Connection>,
     key: &str,
@@ -222,8 +244,7 @@ async fn cached_on<T: Serialize + DeserializeOwned>(
     refresh: bool,
     fetch: impl Future<Output = Result<T>>,
 ) -> Result<T> {
-    let stored: Option<(String, i64)> =
-        db.lock().unwrap().query_row("SELECT value, expires FROM cache WHERE key = ?1", [key], |r| Ok((r.get(0)?, r.get(1)?))).optional().ok().flatten();
+    let stored = cache_row(db, key);
     if let Some((v, expires)) = &stored
         && !refresh
         && *expires > now()
@@ -316,18 +337,20 @@ fn upsert_on(c: &Connection, p: &Progress) -> Result<()> {
     let updated = if p.last_updated > 0 { p.last_updated } else { now() };
     c.execute(
         "INSERT INTO media_progress (episode_key, anilist_id, mal_id, series_key, series_url, series_title, source, episode_url,
-            total_episodes, episode_number, playback_time, duration, title, cover, completed, last_updated)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
+            total_episodes, episode_number, playback_time, duration, title, cover, completed, last_updated, episode_offset, first_episode)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
          ON CONFLICT(episode_key) DO UPDATE SET
             anilist_id=excluded.anilist_id, mal_id=excluded.mal_id, series_key=excluded.series_key, series_url=excluded.series_url,
             series_title=excluded.series_title, source=excluded.source, episode_url=excluded.episode_url,
             total_episodes=MAX(total_episodes, excluded.total_episodes), episode_number=excluded.episode_number,
             playback_time=excluded.playback_time, duration=excluded.duration, title=excluded.title,
             cover=CASE WHEN excluded.cover != '' THEN excluded.cover ELSE cover END,
-            completed=excluded.completed, last_updated=MAX(excluded.last_updated, last_updated + 1)",
+            completed=excluded.completed, last_updated=MAX(excluded.last_updated, last_updated + 1),
+            episode_offset=excluded.episode_offset, first_episode=excluded.first_episode",
         params![
             p.episode_key, p.anilist_id, p.mal_id, p.series_key, p.series_url, p.series_title, p.source, p.episode_url,
-            p.total_episodes, p.episode_number, p.playback_time.max(0), p.duration.max(0), p.title, p.cover, p.completed, updated
+            p.total_episodes, p.episode_number, p.playback_time.max(0), p.duration.max(0), p.title, p.cover, p.completed, updated,
+            p.episode_offset, p.first_episode
         ],
     )?;
     Ok(())
@@ -427,11 +450,13 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Progress> {
         cover: r.get(13)?,
         completed: r.get(14)?,
         last_updated: r.get(15)?,
+        episode_offset: r.get(16)?,
+        first_episode: r.get(17)?,
     })
 }
 
 const COLUMNS: &str = "episode_key, anilist_id, mal_id, series_key, series_url, series_title, source, episode_url,
-    total_episodes, episode_number, playback_time, duration, title, cover, completed, last_updated";
+    total_episodes, episode_number, playback_time, duration, title, cover, completed, last_updated, episode_offset, first_episode";
 
 fn get_on(c: &Connection, episode_key: &str) -> Result<Option<Progress>> {
     Ok(c.query_row(&format!("SELECT {COLUMNS} FROM media_progress WHERE episode_key = ?1"), [episode_key], row).optional()?)
@@ -463,7 +488,13 @@ pub fn highest_watched(series_key: &str, series_url: &str) -> Result<i64> {
 
 fn highest_watched_on(c: &Connection, series_key: &str, series_url: &str) -> Result<i64> {
     Ok(c.query_row(
-        "SELECT COALESCE(MAX(episode_number), 0) FROM media_progress WHERE completed = 1 AND (series_key = ?1 OR (?2 != '' AND series_url = ?2))",
+        "WITH progress AS (
+            SELECT episode_number, first_episode, completed, last_updated FROM media_progress
+            WHERE series_key = ?1 OR (?2 != '' AND series_url = ?2)
+         )
+         SELECT COALESCE(MAX(episode_number - COALESCE((
+            SELECT first_episode - 1 FROM progress WHERE first_episode IS NOT NULL ORDER BY last_updated DESC LIMIT 1
+         ), 0)), 0) FROM progress WHERE completed = 1",
         [series_key, series_url],
         |r| r.get(0),
     )?)
@@ -949,6 +980,8 @@ pub fn group_series(entries: &[Progress]) -> Vec<Series> {
         g.episodes.push(e.clone());
     }
     for g in &mut groups {
+        let offset = g.episodes[0].episode_offset;
+        let first = g.episodes.iter().find_map(|e| e.first_episode).unwrap_or(1);
         let mut latest_incomplete: Option<(i64, i64)> = None; // (last_updated, episode)
         let mut completed = HashMap::new();
         let mut max_ep = 0;
@@ -963,10 +996,11 @@ pub fn group_series(entries: &[Progress]) -> Vec<Series> {
         g.finished = g.total_episodes > 0 && completed.values().filter(|&&c| c).count() as i64 >= g.total_episodes;
         g.continue_episode = match latest_incomplete {
             Some((_, ep)) => ep,
-            None => (1..=g.total_episodes)
+            None => (first..first.saturating_add(g.total_episodes))
                 .find(|ep| !completed.get(ep).copied().unwrap_or(false))
                 .unwrap_or(if g.total_episodes == 0 { max_ep + 1 } else { max_ep }),
         };
+        g.continue_source_episode = g.continue_episode.saturating_sub(offset);
     }
     groups
 }
@@ -991,7 +1025,9 @@ mod tests {
         let c = Connection::open_in_memory().unwrap();
         init(&c).unwrap();
         c.execute_batch(
-            "PRAGMA user_version = 0;
+            "ALTER TABLE media_progress DROP COLUMN episode_offset;
+            ALTER TABLE media_progress DROP COLUMN first_episode;
+            PRAGMA user_version = 0;
             INSERT INTO media_progress (episode_key, series_key, series_url, source, episode_number, playback_time, duration, last_updated)
                 VALUES ('otakudesu:https://o/a/:ep1', 'otakudesu:https://o/a/', 'https://o/a/', 'otakudesu', 1, 0, 0, 1),
                        ('anilist:7:ep2', 'anilist:7', 'https://s/b/', 'samehadaku', 2, 0, 0, 1);
@@ -1000,6 +1036,8 @@ mod tests {
         )
         .unwrap();
         migrate(&c).unwrap();
+        let legacy = get_on(&c, "anilist:7:ep2").unwrap().unwrap();
+        assert_eq!((legacy.episode_offset, legacy.first_episode), (0, None));
         assert_eq!(setting_on(&c, "syncCursor").unwrap().as_deref(), Some("0"), "pulls everything again");
         set_setting_on(&c, "syncCursor", "9").unwrap();
         migrate(&c).unwrap(); // runs once
@@ -1077,6 +1115,35 @@ mod tests {
         assert_eq!(group_series(&rows)[0].continue_episode, 2);
         rows.push(Progress { total_episodes: 3, ..ep(2, 1400, true, 30) });
         assert!(group_series(&rows)[0].finished);
+    }
+
+    #[test]
+    fn offset_fallback_keeps_history_and_resumes_in_source_numbering() {
+        let c = Connection::open_in_memory().unwrap();
+        init(&c).unwrap();
+        let old: Progress = serde_json::from_value(serde_json::json!({"episode_number": 13})).unwrap();
+        assert_eq!((old.episode_offset, old.first_episode), (0, None));
+        for mut progress in [ep(13, 1400, true, 10), ep(14, 1400, true, 20), ep(15, 300, false, 30)] {
+            progress.total_episodes = 12;
+            if progress.episode_number == 15 {
+                progress.episode_offset = 12;
+                progress.first_episode = Some(13);
+                progress.source = "fallback".into();
+                progress.series_url = "https://other/anime/x/".into();
+                progress.episode_url = "https://other/episode/3/".into();
+            }
+            upsert_on(&c, &progress).unwrap();
+        }
+        let mut rows = all_on(&c).unwrap();
+        let latest = &rows[0];
+        assert_eq!(latest.episode_key, ep(15, 0, false, 0).episode_key);
+        assert_eq!(latest.episode_url, "https://other/episode/3/");
+        assert_eq!(highest_watched_on(&c, &latest.series_key, &latest.series_url).unwrap(), 2);
+        let got = group_series(&rows).remove(0);
+        assert_eq!((got.source.as_str(), got.continue_episode, got.continue_source_episode), ("fallback", 15, 3));
+        rows[0].completed = true;
+        let got = group_series(&rows).remove(0);
+        assert_eq!((got.continue_episode, got.continue_source_episode), (16, 4));
     }
 
     #[test]
