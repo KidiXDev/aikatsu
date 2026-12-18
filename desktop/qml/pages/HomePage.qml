@@ -406,7 +406,7 @@ Item {
                                 horizontalPadding: Theme.padding.large
                                 onClicked: {
                                     if (root.hero)
-                                        root.app.openAnime(history.animeOf(root.hero), root.hero.continue_episode);
+                                        root.app.openAnime(history.animeOf(root.hero), root.hero.continue_source_episode);
                                     else if (root.spotlight)
                                         root.app.searchFor(root.spotlight.title_romaji || root.spotlight.title_english);
                                     else

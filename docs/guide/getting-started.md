@@ -60,7 +60,7 @@ Startup checks report available plugin updates. To install them, choose **View u
 
 ## Play an episode
 
-Open **Search**, enter at least two characters, and submit. Results appear as each source responds. Select a show, choose an episode, and press play. If a source fails, try another source. Each uses a separate site.
+Open **Search**, enter at least two characters, and submit. Results appear as each source responds. Select a show, choose an episode, and press play. For shows linked to AniList, Aikatsu tries other enabled sources when playback retries run out.
 
 ## Playback and sync settings
 

@@ -40,7 +40,7 @@ class HistoryCard extends StatelessWidget {
       case 'open':
         openAnime(context, historyAnime(s));
       case 'play':
-        openAnime(context, historyAnime(s), autoplayEpisode: toInt(s['continue_episode']));
+        openAnime(context, historyAnime(s), autoplayEpisode: toInt(s['continue_source_episode'] ?? s['continue_episode']));
       case 'delete':
         if (await confirm(context, 'Remove from history?', 'All saved progress for “${s['title']}” will be deleted.', 'Remove')) {
           Api.get('deleteSeries', {'key': s['key']});

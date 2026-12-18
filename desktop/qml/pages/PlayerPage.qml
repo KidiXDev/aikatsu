@@ -25,14 +25,21 @@ FocusScope {
     required property var page // AnimePage: anime, meta, metaLoaded, episodes, info, progress, seriesKey
     property int index
 
-    readonly property var anime: page.anime
-    readonly property var episodes: page.episodes
+    property var fallback: null
+    property var triedSources: []
+    readonly property var anime: fallback?.anime ?? page.anime
+    readonly property var episodes: fallback?.episodes ?? page.episodes
     readonly property var meta: page.meta ?? {}
     readonly property bool metaLoaded: page.metaLoaded
     readonly property var ep: episodes[index]
+    readonly property int historyOffset: fallback?.offset ?? page.progressNumbering?.episode_offset ?? 0
+    readonly property var historyFirst: fallback?.first ?? page.progressNumbering?.first_episode ?? null
     readonly property string seriesTitle: meta.title_english || meta.title_romaji || anime.name
     readonly property string episodeTitle: page.info?.[ep?.num]?.title || ep?.title || ""
     readonly property string sourceName: Api.sourceName(anime.source)
+    readonly property int anilistId: meta.anilist_id || page.anime.anilistId || 0
+    readonly property bool canFallback: anilistId > 0 && anime.source !== "local" && !!ep
+    readonly property string switchStatus: !started && ep && fallback && triedSources.length ? `Playing episode ${ep.num} from ${sourceName}…` : ""
     readonly property bool hasNext: index + 1 < episodes.length
     readonly property bool hasPrev: index > 0
 
@@ -41,7 +48,9 @@ FocusScope {
     property bool slow // status unchanged for a while
     property bool started // first frame of this episode is on screen
     property bool loaded // the file from the latest loadfile is open (ignores the old file's events)
+    property bool checkingSources
     property string errorText
+    property string lookupError
     property var stream: null
     property var qualities: [] // offered for this episode, highest first
     property var tried: [] // qualities already attempted for this episode
@@ -83,7 +92,7 @@ FocusScope {
 
     function keysFor(num: int): var {
         return Api.get("keys", {
-            anilistId: meta.anilist_id ?? 0,
+            anilistId: anilistId,
             source: anime.source,
             url: anime.url,
             episode: num
@@ -102,8 +111,8 @@ FocusScope {
             });
         completedMarked = done;
         Api.get("saveProgress", {
-            episode_key: keysFor(ep.num).episode,
-            anilist_id: meta.anilist_id ?? 0,
+            episode_key: keysFor(ep.num + historyOffset).episode,
+            anilist_id: anilistId,
             mal_id: meta.mal_id ?? 0,
             series_key: page.seriesKey,
             series_url: anime.url,
@@ -112,7 +121,9 @@ FocusScope {
             episode_url: ep.url,
             total_episodes: meta.episodes || episodes.length,
             meta_episodes: meta.episodes || 0,
-            episode_number: ep.num,
+            episode_number: ep.num + historyOffset,
+            episode_offset: historyOffset,
+            first_episode: historyFirst,
             playback_time: Math.floor(completed ? mpv.duration : mpv.position), // time-pos is gone at end-file
             duration: Math.floor(mpv.duration),
             title: episodeTitle,
@@ -137,7 +148,7 @@ FocusScope {
     onMetaLoadedChanged: if (metaLoaded)
         fetchSkip()
 
-    function start(i: int): void {
+    function start(i: int, switchAt: var): void {
         if (i < 0 || i >= episodes.length) {
             errorText = `No episode at position ${i}`;
             phase = "error";
@@ -146,12 +157,13 @@ FocusScope {
         if (phase === "playing")
             save(false);
         Api.forget(request);
+        checkingSources = false;
+        loaded = false;
         mpv.command(["stop"]);
         subDelay = 0;
         mpv.setProp("sub-delay", "0");
         index = i;
         phase = "resolving";
-        status = `Looking up episode ${ep.num} on ${sourceName}…`;
         started = false;
         stream = null;
         skip = {};
@@ -159,8 +171,15 @@ FocusScope {
         skippedOp = skippedEd = false;
         resumePrompt = false;
         countdownLeft = 0;
-        startAt = -1;
-        lastPos = 0;
+        const switchingSource = switchAt !== undefined;
+        startAt = switchingSource ? switchAt : -1;
+        if (!switchingSource) {
+            triedSources = [];
+            errorText = "";
+        }
+        lookupError = "";
+        lastPos = Math.max(0, startAt);
+        status = switchStatus || `Looking up episode ${ep.num} on ${sourceName}…`;
         qualities = [];
         tried = [];
         quality = "";
@@ -168,14 +187,14 @@ FocusScope {
         const saved = Api.get("seriesProgress", {
             key: page.seriesKey,
             url: anime.url
-        }).find(p => p.episode_number === ep.num);
+        }).find(p => p.episode_number === ep.num + historyOffset);
         resumeAt = saved && !saved.completed && saved.playback_time > 30 ? saved.playback_time : 0;
         const shared = Api.get("party");
         if (shared.active) {
             resumeAt = 0;
             if (shared.state.episode === ep.num)
                 startAt = shared.state.position;
-            else
+            else if (!switchingSource)
                 publish({
                     episode: ep.num,
                     position: 0,
@@ -189,7 +208,12 @@ FocusScope {
         }, list => {
             root.qualities = list;
             root.resolve(root.pickQuality(root.preferredQuality));
-        }, () => root.resolve(root.preferredQuality));
+        }, err => {
+            if (root.canFallback)
+                root.tryAnotherSource(err);
+            else
+                root.resolve(root.preferredQuality);
+        });
     }
 
     function pickQuality(q: string): string {
@@ -202,6 +226,8 @@ FocusScope {
     // YouTube-style: the choice is saved for later episodes; switching mid-episode
     // reloads the stream at the same position.
     function setQuality(q: string): void {
+        if (checkingSources)
+            return;
         preferredQuality = q;
         Api.setSetting("quality", q);
         const target = pickQuality(q);
@@ -220,7 +246,7 @@ FocusScope {
         quality = q;
         tried = tried.concat([q]);
         phase = "resolving";
-        status = started ? `Switching to ${q}…` : "Finding a working server…";
+        status = switchStatus || (started ? `Switching to ${q}…` : "Finding a working server…");
         request = Api.call("resolve", {
             source: anime.source,
             url: ep.url,
@@ -239,17 +265,16 @@ FocusScope {
         loaded = false;
         mpv.command(["loadfile", s.url]);
         phase = "playing";
-        status = "Loading video…";
+        status = switchStatus || "Loading video…";
         poke();
     }
 
     // Before the first frame, try each other quality once; mid-episode,
-    // reconnect at the same spot up to twice. Then the error card.
+    // reconnect at the same spot up to twice.
     function fail(err: string): void {
         const next = started ? (reconnects < 2 ? quality : "") : (qualities.find(q => !tried.includes(q)) ?? "");
         if (!next) {
-            errorText = err || "Playback failed";
-            phase = "error";
+            tryAnotherSource(err);
             return;
         }
         console.warn("playback failed, retrying:", err);
@@ -259,11 +284,54 @@ FocusScope {
             startAt = lastPos;
         }
         resolve(next);
-        status = started ? "Connection dropped, reconnecting…" : `${failed || "That stream"} didn't work, trying ${next}…`;
+        status = switchStatus || (started ? "Connection dropped, reconnecting…" : `${failed || "That stream"} didn't work, trying ${next}…`);
+    }
+
+    function tryAnotherSource(err: string): void {
+        if (checkingSources)
+            return;
+        if (!canFallback) {
+            errorText = err || "Playback failed";
+            phase = "error";
+            return;
+        }
+        if (!triedSources.length)
+            errorText = err;
+        const from = sourceName;
+        const num = ep.num;
+        const position = started || lastPos > 0 ? lastPos : startAt;
+        const historyNum = num + historyOffset;
+        const first = historyFirst ?? (episodes[0].num + historyOffset);
+        triedSources = triedSources.concat([anime.source]);
+        Api.forget(request);
+        checkingSources = true;
+        phase = "resolving";
+        status = `Episode ${num} isn't working on ${from}. Looking on other sources…`;
+        request = Api.call("fallback", {
+            anilistId: anilistId,
+            source: anime.source,
+            episode: num,
+            first: episodes[0].num,
+            skip: triedSources,
+            sameNumbers: party.active
+        }, found => {
+            found.offset = historyNum - found.episodes[found.index].num;
+            found.first = first;
+            root.fallback = found;
+            root.start(found.index, position);
+        }, error => {
+            root.errorText = root.errorText || err;
+            root.lookupError = error;
+            root.checkingSources = false;
+            root.phase = "error";
+        });
     }
 
     // From the error card: same or another quality, keeping the position.
     function retry(q: string): void {
+        triedSources = [];
+        errorText = "";
+        lookupError = "";
         if (!started && qualities.length === 0) {
             start(index); // the quality lookup itself failed
             return;
@@ -608,8 +676,10 @@ FocusScope {
         onReadyChanged: if (ready)
             root.start(root.index)
         onFileLoaded: {
+            if (root.phase !== "playing")
+                return;
             root.loaded = true;
-            root.status = "Buffering…";
+            root.status = root.switchStatus || "Buffering…";
             if (root.startAt >= 0) {
                 root.jump(root.startAt);
                 root.startAt = -1;
@@ -619,7 +689,7 @@ FocusScope {
                 resumeHide.restart();
             }
         }
-        onPlaybackRestart: if (root.loaded)
+        onPlaybackRestart: if (root.loaded && root.phase === "playing")
             root.started = true
         onEndFile: (reason, error) => {
             if (root.phase !== "playing")
@@ -914,20 +984,12 @@ FocusScope {
                     font: Theme.font.body.large
                 }
             }
-            StyledText {
-                Layout.fillWidth: true
-                opacity: root.slow ? 1 : 0
-                horizontalAlignment: Text.AlignHCenter
-                text: `${root.sourceName} is slow right now. Keep waiting or try another source.`
-                color: Qt.alpha("#ffffff", 0.55)
-                font: Theme.font.body.medium
-                wrapMode: Text.Wrap
-
-                Behavior on opacity {
-                    Anim {
-                        type: Anim.DefaultEffects
-                    }
-                }
+            TextButton {
+                Layout.alignment: Qt.AlignHCenter
+                visible: root.slow && !root.started && root.canFallback && !root.checkingSources
+                type: TextButton.Tonal
+                text: "Try another source"
+                onClicked: root.tryAnotherSource("")
             }
         }
     }
@@ -1716,7 +1778,7 @@ FocusScope {
             StyledText {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: card.failed ? Api.describe(root.errorText) + (root.tried.length > 1 ? ` Tried ${root.tried.join(", ")} on ${root.sourceName}.` : "") : root.hasNext ? "Ready for the next one?" : "Thanks for watching."
+                text: card.failed ? (root.lookupError || Api.describe(root.errorText)) + (root.triedSources.length ? ` · Tried ${root.triedSources.map(s => Api.sourceName(s)).join(", ")}.` : root.tried.length > 1 ? ` Tried ${root.tried.join(", ")} on ${root.sourceName}.` : "") : root.hasNext ? "Ready for the next one?" : "Thanks for watching."
                 color: Theme.palette.onSurfaceVariant
                 wrapMode: Text.Wrap
             }

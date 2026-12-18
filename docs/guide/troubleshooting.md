@@ -11,7 +11,7 @@ Try a shorter query or a different title spelling. If a source filter shows an e
 1. Open Plugins and choose **Check for updates**.
 2. If an update is available, use the download icon.
 3. Try the search or episode again.
-4. If it still fails, try another source and check the log.
+4. For shows linked to AniList, the player automatically checks other enabled sources after its retries. If playback still fails, check the sources listed on the error card and the log.
 
 A site may be down, have changed its layout, or be blocking requests. Videos may also have been removed. A plugin update can fix parsing and request problems, but cannot restore a removed video.
 
@@ -25,7 +25,7 @@ A **checksum mismatch** can happen when an index and its script haven't both rea
 
 ## Playback won't start
 
-Try another quality or source. If an episode worked earlier, its stream URL may have expired. Reopen it so the plugin can resolve a fresh one.
+Use **Try another source** if it appears while loading. If an episode worked earlier, its stream URL may have expired. Use **Retry** so the plugin can resolve a fresh one.
 
 Blogger and direct Google video streams use a local relay because their hosts require browser-like connections. If a plugin finds a video that plays on the site but the app rejects it, check for an app update as well as a plugin update.
 

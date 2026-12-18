@@ -82,6 +82,15 @@ pub async fn episodes(src: &str, anime_url: &str) -> Result<Vec<Episode>> {
     Ok(eps)
 }
 
+pub(crate) fn map_episode(want: u32, first_failed: u32, alt: &[Episode], same_numbers: bool) -> Option<usize> {
+    let first_alt = alt.first()?.num;
+    if same_numbers && first_failed != first_alt {
+        return None;
+    }
+    let target = first_alt.checked_add(want.checked_sub(first_failed)?)?;
+    alt.iter().position(|ep| ep.num == target)
+}
+
 /// Offered resolutions, highest first ("1080p", "720p", …).
 pub async fn qualities(src: &str, episode_url: &str) -> Result<Vec<String>> {
     if src == local::SOURCE {
@@ -125,7 +134,7 @@ struct Breaker {
 
 static BREAKERS: LazyLock<Mutex<HashMap<String, Breaker>>> = LazyLock::new(Default::default);
 
-fn breaker_open(src: &str) -> bool {
+pub(crate) fn breaker_open(src: &str) -> bool {
     let mut map = BREAKERS.lock().unwrap();
     let b = map.entry(src.to_owned()).or_default();
     match b.open_until {
@@ -236,6 +245,17 @@ pub fn clean_sub_indo(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_episode_numbering() {
+        let alt: Vec<_> = (1..=12).map(|num| Episode { num, url: String::new(), title: String::new() }).collect();
+        assert_eq!(map_episode(5, 1, &alt, false), Some(4));
+        assert_eq!(map_episode(5, 1, &alt, true), Some(4));
+        assert_eq!(map_episode(15, 13, &alt, false), Some(2));
+        assert_eq!(map_episode(8, 1, &alt[..7], false), None);
+        assert_eq!(map_episode(15, 13, &alt, true), None);
+        assert_eq!(map_episode(1, 1, &[], false), None);
+    }
 
     #[test]
     fn height_sorting_prefers_requested() {

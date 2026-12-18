@@ -8,7 +8,9 @@ Set a preferred quality in Settings, or choose a different one from the player. 
 
 Use the player controls to adjust speed and volume or switch between available audio and subtitle tracks. Indonesian subtitles are often part of the video itself, so there may be no separate subtitle track to switch off.
 
-If a video fails to start, the player can try other qualities. If those fail too, retry the episode or choose another source. The source may be broken or the stream URL may have expired.
+If a stream fails to start, the player tries other qualities from the same source. After those attempts fail, or after reconnects run out mid-episode, Aikatsu looks for the same episode on another enabled source if the show is linked to AniList. Playback resumes from the last position and uses the working source for the rest of the player session.
+
+While a source is slow to start, select **Try another source** to begin the lookup immediately. If playback still fails, the error card lists the sources tried and offers **Retry**.
 
 ## Resume playback
 
