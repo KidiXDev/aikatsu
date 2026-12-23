@@ -320,6 +320,8 @@ Item {
             spacing: Theme.spacing.large
 
             Item {
+                id: header
+
                 Layout.fillWidth: true
                 Layout.preferredHeight: 310
 
@@ -404,6 +406,7 @@ Item {
                 }
 
                 SakuraFall {
+                    visible: flick.contentY < header.height * 2 // petals drift below the header; off screen they would still redraw the window every frame
                     rate: 2
                 }
 
