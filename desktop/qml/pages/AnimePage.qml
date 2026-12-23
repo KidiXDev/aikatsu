@@ -863,7 +863,7 @@ Item {
             // TAB 1: EPISODES
             // =========================================================================
             GridLayout {
-                visible: root.section === "episodes" && (root.loading || root.shownEpisodes.length > 0)
+                visible: root.section === "episodes" && root.loading && root.episodes.length === 0
                 Layout.fillWidth: true
                 Layout.leftMargin: Theme.padding.extraLarge
                 Layout.rightMargin: Theme.padding.extraLarge
@@ -901,27 +901,72 @@ Item {
                         }
                     }
                 }
+            }
+
+            // Only the rows near the viewport hold tiles: a show with 1000+ episodes froze the window for seconds.
+            Item {
+                id: epGrid
+
+                readonly property real spacing: Theme.spacing.medium
+                readonly property int columns: Math.max(1, Math.floor((width + spacing) / (260 + spacing)))
+                readonly property real tileWidth: (width - spacing * (columns - 1)) / columns
+                readonly property real rowHeight: 70 + spacing // EpisodeTile's height
+                readonly property int firstRow: Math.floor((flick.contentY - y) / rowHeight) - 4
+                readonly property int lastRow: Math.ceil((flick.contentY - y + flick.height) / rowHeight) + 4
+
+                visible: root.section === "episodes" && root.shownEpisodes.length > 0
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.padding.extraLarge
+                Layout.rightMargin: Theme.padding.extraLarge
+                implicitHeight: rows.count * rowHeight - spacing
 
                 Repeater {
-                    model: root.shownEpisodes
+                    id: rows
 
-                    EpisodeTile {
-                        required property var modelData
+                    model: Math.ceil(root.shownEpisodes.length / epGrid.columns)
 
-                        Layout.fillWidth: true
-                        num: modelData.num
-                        title: root.info[modelData.num]?.title || modelData.title
-                        filler: root.info[modelData.num]?.filler ?? false
-                        recap: root.info[modelData.num]?.recap ?? false
-                        record: root.progress[modelData.num] ?? null
-                        current: root.episodes[root.continueIndex]?.num === modelData.num && Object.keys(root.progress).length > 0
-                        onClicked: root.play(root.indexOfEpisode(modelData))
-                        onRightClicked: (x, y) => {
-                            epMenu.ep = modelData;
-                            const p = mapToItem(root, x, y);
-                            epMenu.x = p.x;
-                            epMenu.y = p.y;
-                            epMenu.open();
+                    Loader {
+                        id: epRow
+
+                        required property int index
+
+                        y: index * epGrid.rowHeight
+                        active: index >= epGrid.firstRow && index <= epGrid.lastRow
+                        asynchronous: true
+                        sourceComponent: Row {
+                            spacing: epGrid.spacing
+
+                            Repeater {
+                                model: epGrid.columns
+
+                                EpisodeTile {
+                                    required property int index
+                                    readonly property var episode: root.shownEpisodes[epRow.index * epGrid.columns + index] ?? null
+                                    readonly property var details: root.info[episode?.num] ?? null
+
+                                    visible: episode !== null
+                                    width: epGrid.tileWidth
+                                    num: episode?.num ?? 0
+                                    title: details?.title || episode?.title || ""
+                                    filler: details?.filler ?? false
+                                    recap: details?.recap ?? false
+                                    record: root.progress[episode?.num] ?? null
+                                    current: root.episodes[root.continueIndex]?.num === episode?.num && Object.keys(root.progress).length > 0
+                                    // Tab has to bring the next rows into range, or the focus would leave the list.
+                                    onActiveFocusChanged: if (activeFocus) {
+                                        const top = epGrid.y + epRow.y;
+                                        flick.contentY = Math.max(top + epGrid.rowHeight - flick.height, Math.min(flick.contentY, top));
+                                    }
+                                    onClicked: root.play(root.indexOfEpisode(episode))
+                                    onRightClicked: (x, y) => {
+                                        epMenu.ep = episode;
+                                        const p = mapToItem(root, x, y);
+                                        epMenu.x = p.x;
+                                        epMenu.y = p.y;
+                                        epMenu.open();
+                                    }
+                                }
+                            }
                         }
                     }
                 }
