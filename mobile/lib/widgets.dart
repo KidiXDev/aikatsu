@@ -467,12 +467,26 @@ class Ambient extends StatefulWidget {
 class _AmbientState extends State<Ambient> {
   static final _known = <(String, Brightness), List<Color>>{};
   static ui.Image? _grain;
+  // Drawn once and shown as a picture: full-screen gradients are too much to shade again on every scrolled frame.
+  // shortcut: one screen-sized texture (about 10 MB) per open page, drop it for covered pages if deep stacks run out of memory.
+  final _snapshot = SnapshotController(allowSnapshotting: true);
   List<Color>? _art;
 
   @override
   void initState() {
     super.initState();
-    if (_grain == null) _makeGrain().then((g) => mounted ? setState(() => _grain = g) : _grain = g);
+    if (_grain == null) {
+      _makeGrain().then((g) {
+        _grain = g;
+        if (mounted) setState(_snapshot.clear);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _snapshot.dispose();
+    super.dispose();
   }
 
   /// Faint gradients band into rings on 8-bit screens; a fixed grain over them hides the steps.
@@ -502,13 +516,17 @@ class _AmbientState extends State<Ambient> {
 
   Future<void> _extract() async {
     final key = (widget.image, Theme.of(context).brightness);
+    final route = ModalRoute.of(context), provider = artImage(context, key.$1);
     if (key == _artFor) return;
     _artFor = key;
     _art = _known[key];
     if (key.$1.isEmpty || _art != null) return;
+    // Sorting the colours out blocks this thread, which would stutter the page's entrance.
+    if (route?.animation?.isAnimating ?? false) await Future<void>.delayed(route!.transitionDuration);
+    if (!mounted || _artFor != key) return;
     try {
       final s = await ColorScheme.fromImageProvider(
-        provider: NetworkImage(key.$1),
+        provider: provider,
         brightness: key.$2,
         dynamicSchemeVariant: DynamicSchemeVariant.content,
       );
@@ -530,19 +548,26 @@ class _AmbientState extends State<Ambient> {
             child: RepaintBoundary(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 700),
-                child: CustomPaint(
-                  key: ValueKey(Object.hashAll(colors)),
-                  painter: _AmbientPainter(colors, c.brightness == Brightness.dark ? 0.2 : 0.22),
-                  size: Size.infinite,
+                child: SnapshotWidget(
+                  key: ValueKey(Object.hash(c.surface, Object.hashAll(colors))),
+                  controller: _snapshot,
+                  autoresize: true,
+                  child: ColoredBox(
+                    color: c.surface,
+                    child: CustomPaint(
+                      painter: _AmbientPainter(colors, c.brightness == Brightness.dark ? 0.2 : 0.22),
+                      foregroundPainter: switch (_grain) {
+                        final grain? => _GrainPainter(grain, MediaQuery.devicePixelRatioOf(context)),
+                        null => null,
+                      },
+                      size: Size.infinite,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
-        if (_grain case final grain?)
-          IgnorePointer(
-            child: RepaintBoundary(child: CustomPaint(painter: _GrainPainter(grain, MediaQuery.devicePixelRatioOf(context)), size: Size.infinite)),
-          ),
         widget.child,
       ],
     );
@@ -619,7 +644,9 @@ class _SakuraFallState extends State<SakuraFall> with SingleTickerProviderStateM
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final shouldAnimate = !MediaQuery.disableAnimationsOf(context) && TickerMode.valuesOf(context).enabled && !_inWidgetTest;
+    final header = context.dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>();
+    final collapsed = header != null && header.currentExtent <= header.minExtent;
+    final shouldAnimate = !collapsed && !MediaQuery.disableAnimationsOf(context) && TickerMode.valuesOf(context).enabled && !_inWidgetTest;
     if (shouldAnimate) {
       if (!_c.isAnimating) _c.repeat();
     } else if (_c.isAnimating) {
@@ -809,6 +836,11 @@ class StateBand extends StatelessWidget {
   }
 }
 
+/// Remote art, decoded no taller than the tallest poster card: some sites serve covers many times that size.
+/// Every user of a URL goes through here, so they share one download.
+ImageProvider artImage(BuildContext context, String url) =>
+    ResizeImage(NetworkImage(url), height: (260 * MediaQuery.devicePixelRatioOf(context)).round());
+
 /// Cover art with a warm placeholder and clean rounded corners.
 class Cover extends StatelessWidget {
   const Cover(this.url, {super.key, this.radius = 18, this.fit = BoxFit.cover, this.showBorder = true});
@@ -826,9 +858,11 @@ class Cover extends StatelessWidget {
     final placeholder = DecoratedBox(
       decoration: BoxDecoration(color: c.surfaceContainerHigh, borderRadius: r),
       child: Center(
-        child: Opacity(
-          opacity: 0.25,
-          child: SakuraBlossom(size: 36, petalColor: c.primary, centerColor: c.secondary),
+        child: SakuraBlossom(
+          size: 36,
+          petalColor: c.primary.withValues(alpha: 0.25),
+          centerColor: c.secondary.withValues(alpha: 0.25),
+          innerDotColor: c.onPrimary.withValues(alpha: 0.25),
         ),
       ),
     );
@@ -842,8 +876,8 @@ class Cover extends StatelessWidget {
         borderRadius: r,
         child: url.isEmpty
             ? placeholder
-            : Image.network(
-                url,
+            : Image(
+                image: artImage(context, url),
                 fit: fit,
                 width: double.infinity,
                 height: double.infinity,
@@ -897,7 +931,7 @@ class _BlurredArtState extends State<BlurredArt> {
       _forget();
       return;
     }
-    final stream = NetworkImage(widget.url).resolve(createLocalImageConfiguration(context));
+    final stream = artImage(context, widget.url).resolve(createLocalImageConfiguration(context));
     if (stream.key == _stream?.key) return;
     _stream?.removeListener(_listener);
     _stream = stream..addListener(_listener);
@@ -1013,15 +1047,13 @@ class PosterCard extends StatelessWidget {
                   right: 0,
                   bottom: 0,
                   height: 48,
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.65)],
-                        ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black.withValues(alpha: 0.65)],
                       ),
                     ),
                   ),

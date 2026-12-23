@@ -48,6 +48,22 @@ class MainActivity : FlutterActivity() {
         registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
     }
 
+    override fun onResume() {
+        super.onResume()
+        requestNativeRefreshRate()
+    }
+
+    // Many phones hold an app at 60 Hz until its window asks for a faster mode.
+    @Suppress("DEPRECATION")
+    private fun requestNativeRefreshRate() {
+        val display = windowManager.defaultDisplay
+        val current = display.mode
+        val fastest = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         audio = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "io.github.kidixdev.aikatsu/audio")

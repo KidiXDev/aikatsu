@@ -263,6 +263,7 @@ Item {
                     }
 
                     SakuraFall {
+                        visible: flick.contentY < heroFrame.y + heroFrame.height // off screen it would still redraw the window every frame
                         rate: 4
                     }
                 }

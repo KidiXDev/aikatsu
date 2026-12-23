@@ -145,14 +145,15 @@ Item {
             Layout.fillHeight: true
             clip: true
             spacing: Theme.spacing.medium
-            model: root.shownJobs
+            model: root.shownJobs.length // not the array: each progress push would rebuild every row and scroll to the top
             visible: count > 0
             ScrollBar.vertical: StyledScrollBar {}
 
             delegate: StyledRect {
                 id: row
 
-                required property var modelData
+                required property int index
+                readonly property var modelData: root.shownJobs[index] ?? ({ title: "", progress: 0 })
                 readonly property bool active: ["queued", "resolving", "downloading", "remuxing"].includes(modelData.state)
 
                 width: list.width - 8
