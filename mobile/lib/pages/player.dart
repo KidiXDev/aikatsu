@@ -49,7 +49,7 @@ class _PlayerPageState extends State<PlayerPage> {
   static const _audio = MethodChannel('io.github.kidixdev.aikatsu/audio'); // "noisy": headphones unplugged
   static const _pip = MethodChannel('io.github.kidixdev.aikatsu/pip'); // picture-in-picture on leaving the app
   bool _inPip = false;
-  String _pipSent = '';
+  String _pipSent = '', _awakeSent = '';
 
   late int _index = widget.index;
   Map<String, dynamic>? _fallback;
@@ -95,7 +95,7 @@ class _PlayerPageState extends State<PlayerPage> {
   final bool _developerMode = Api.setting('developerMode') == 'true';
   double? _dragValue; // seek bar position while dragging
   (IconData, String)? _osd;
-  Timer? _hideTimer, _slowTimer, _resumeHide, _countdown, _osdTimer, _saveTimer, _publishTimer, _followTimer;
+  Timer? _hideTimer, _slowTimer, _resumeHide, _countdown, _osdTimer, _saveTimer, _publishTimer, _followTimer, _awakeTimer;
   String? _partyLink = Api.party.value['link'] as String?; // the party this player is in, which it leaves on closing
   int _partyRev = toInt(Api.party.value['state']?['rev']);
   Map<String, Object?>? _outgoing; // party changes waiting for _publishTimer
@@ -134,7 +134,6 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void initState() {
     super.initState();
-    WakelockPlus.enable();
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _hadMeta = d.metaLoaded;
@@ -196,6 +195,21 @@ class _PlayerPageState extends State<PlayerPage> {
     _pip.invokeMethod('set', args).ignore();
   }
 
+  /// The screen stays on through lookups, playback and the countdown, not while paused or on the end or error card.
+  /// Asked for after the rotation, not before it, and again once the picture shows: a vivo phone lost the request on a fresh start.
+  void _updateAwake() {
+    final awake = switch (_phase) {
+      _Phase.resolving => true,
+      _Phase.playing => !_started || _player.state.playing || _countdownLeft > 0,
+      _ => false,
+    };
+    if ('$awake $_started' == _awakeSent) return;
+    _awakeSent = '$awake $_started';
+    _awakeTimer?.cancel();
+    WakelockPlus.toggle(enable: awake && !_started).ignore();
+    if (awake && _started) _awakeTimer = Timer(const Duration(milliseconds: 500), () => WakelockPlus.enable().ignore());
+  }
+
   /// Leaving the app or losing the headphones; Android may kill the app once it's in the background.
   void _pause() {
     _player.pause();
@@ -247,7 +261,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_phase == _Phase.playing) _save();
     Api.call('syncNow').ignore();
     _request++;
-    for (final t in [_hideTimer, _slowTimer, _resumeHide, _countdown, _osdTimer, _saveTimer, _publishTimer, _followTimer]) {
+    for (final t in [_hideTimer, _slowTimer, _resumeHide, _countdown, _osdTimer, _saveTimer, _publishTimer, _followTimer, _awakeTimer]) {
       t?.cancel();
     }
     Api.party.removeListener(_partyChanged);
@@ -833,7 +847,8 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget build(BuildContext context) {
     final playing = _phase == _Phase.playing;
     final card = _phase == _Phase.error || _phase == _Phase.ended;
-    _updatePip(); // every state it depends on rebuilds the page
+    _updatePip(); // every state these depend on rebuilds the page
+    _updateAwake();
     return Scaffold(
       key: _scaffold,
       backgroundColor: Colors.black,
@@ -841,7 +856,7 @@ class _PlayerPageState extends State<PlayerPage> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          if (_video case final video?) Video(controller: video, controls: NoVideoControls),
+          if (_video case final video?) Video(controller: video, controls: NoVideoControls, wakelock: false),
           // mediacodec_embed can't draw subtitles, so the emulator gets them as text.
           if (_video case final video? when _emulator)
             SubtitleView(
