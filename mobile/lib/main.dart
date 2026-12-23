@@ -145,10 +145,16 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
 
   void _go(int tab) {
     dismissKeyboard();
-    if (tab == 0 || tab == 2) Api.historyRevision.value++;
+    void refresh() {
+      if (tab == 0 || tab == 2) Api.historyRevision.value++;
+    }
+
     if (tab != _tab && !MediaQuery.disableAnimationsOf(context)) {
       _enterFrom = tab > _tab ? 1 : -1;
-      _enter.forward(from: 0);
+      // The refresh reads the database on this thread, so it waits for the slide to finish.
+      _enter.forward(from: 0).then((_) => refresh());
+    } else {
+      refresh();
     }
     setState(() => _tab = tab);
   }
